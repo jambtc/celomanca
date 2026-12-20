@@ -71,6 +71,12 @@ export const issueSchema = z.object({
   price: optional(price),
 })
 
+/** Title and price sent with a cover photo; empty means "leave it as it is". */
+export const photoTextSchema = z.object({
+  title: optional(text(200)),
+  price: optional(price),
+})
+
 export const deleteSeriesSchema = z.object({ confirmName: z.string().trim().max(120) })
 
 // Accounts

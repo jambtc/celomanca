@@ -494,9 +494,10 @@ describe('cover photos', () => {
   const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3, 4])
   const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
 
-  const upload = (path: string, files: Record<string, Uint8Array>, { cookie, origin = LOCAL }: Options = {}) => {
+  const upload = (path: string, files: Record<string, Uint8Array>, { cookie, origin = LOCAL }: Options = {}, fields: Record<string, string> = {}) => {
     const form = new FormData()
     for (const [name, value] of Object.entries(files)) form.append(name, new File([value], `${name}.webp`))
+    for (const [name, value] of Object.entries(fields)) form.append(name, value)
     return app.request(`${LOCAL}${path}`, { method: 'POST', body: form, headers: { Origin: origin, Accept: 'application/json', ...(cookie ? { Cookie: cookie } : {}) } }, env)
   }
 
@@ -539,6 +540,40 @@ describe('cover photos', () => {
     expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie: stranger.cookie })).status).toBe(404)
     expect((await get(`/foto/${versionId}/cover`)).status).toBe(303)
     expect((await get(`/foto/${versionId}/original`, { cookie })).status).toBe(404)
+  })
+
+  it('saves the title and price written (or read on the cover) with the photo', async () => {
+    const { cookie, id, versionId, photo } = await withVersion()
+    const issueTitle = () => db.prepare('SELECT title FROM issue WHERE series_id = ? AND number = 481').bind(id).first<{ title: string | null }>()
+    const versionPrice = () => db.prepare('SELECT price_cents FROM issue_version WHERE id = ?').bind(versionId).first<{ price_cents: number | null }>()
+    const page = await (await get(photo, { cookie })).text()
+    expect(page).toContain('id="read-title"')
+    expect(page).toContain('Titolo e prezzo')
+
+    const saved = await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie }, { title: 'QUEL CHE RESTA DEL TEMPO', price: '5,80' })
+    expect(saved.status).toBe(200)
+    expect((await issueTitle())?.title).toBe('QUEL CHE RESTA DEL TEMPO')
+    expect((await versionPrice())?.price_cents).toBe(580)
+    // The fields show what is saved, so a new photo starts from it.
+    const again = await (await get(photo, { cookie })).text()
+    expect(again).toMatch(/id="read-title"[^>]*value="QUEL CHE RESTA DEL TEMPO"/)
+    expect(again).toMatch(/id="read-price"[^>]*value="5,80"/)
+
+    // Empty fields change nothing.
+    expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie }, { title: ' ', price: '' })).status).toBe(200)
+    expect((await issueTitle())?.title).toBe('QUEL CHE RESTA DEL TEMPO')
+    expect((await versionPrice())?.price_cents).toBe(580)
+  })
+
+  it('refuses a price or title it cannot take, and then keeps the photo it had', async () => {
+    const { cookie, versionId, photo } = await withVersion()
+    const before = await db.prepare('SELECT photo_at FROM issue_version WHERE id = ?').bind(versionId).first<{ photo_at: number | null }>()
+    expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie }, { price: 'cinque' })).status).toBe(400)
+    expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie }, { title: 'x'.repeat(201) })).status).toBe(400)
+    expect((await upload(photo, { cover: WEBP, thumb: WEBP, title: WEBP }, { cookie })).status).toBe(400)
+    const after = await db.prepare('SELECT photo_at FROM issue_version WHERE id = ?').bind(versionId).first<{ photo_at: number | null }>()
+    expect(after?.photo_at).toBe(before?.photo_at)
+    expect(covers.keys()).toEqual([])
   })
 
   it('marks the photographed numbers on the series page and lists the ones without a photo', async () => {

@@ -2,7 +2,7 @@
 // so the newsstand opens without network. Personal pages and /edicola/dati are never cached here:
 // the copy of the collection lives in localStorage (js/sync.js).
 
-const CACHE = 'celomanca-v3'
+const CACHE = 'celomanca-v4'
 // Thumbnails of my covers, for the offline answer. Filled and pruned by js/sync.js; the address of a
 // thumbnail changes with each new photo, so a stored one is never stale. Signing out empties it.
 const COVERS = 'celomanca-covers'
@@ -18,6 +18,9 @@ const PRECACHE = [
   '/js/offline.js',
   '/js/keypad.js',
   '/js/photo-core.js',
+  '/js/photo-detect.js',
+  '/js/photo-text.js',
+  '/js/photo-read.js',
   '/js/photo.js',
   '/js/covers.js',
   '/manifest.webmanifest',
@@ -41,6 +44,9 @@ const PRECACHE = [
 ]
 
 const STATIC = /^\/(css|js|fonts|img|vendor)\/|^\/manifest\.webmanifest$/
+// The reader of the cover photo weighs megabytes: left to the browser cache, never fetched again here
+// in the background on each use.
+const READER = /^\/vendor\/tesseract\//
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -107,6 +113,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (request.mode === 'navigate') event.respondWith(navigate(request))
+  else if (READER.test(url.pathname)) return
   else if (STATIC.test(url.pathname)) event.respondWith(staticFile(request))
   else if (THUMB.test(url.pathname)) event.respondWith(coverThumb(request))
 })

@@ -1,0 +1,4 @@
+tesseract.js 7.0.0 and tesseract.js-core 7.0.0: Apache License 2.0 (LICENSE.md),
+https://github.com/naptha/tesseract.js. Bundled third-party notices: *.LICENSE.txt.
+ita.traineddata (tessdata_best, integer): Apache License 2.0, https://github.com/tesseract-ocr/tessdata_best,
+packaged as @tesseract.js-data/ita 1.0.0.

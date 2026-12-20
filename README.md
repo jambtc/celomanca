@@ -13,6 +13,11 @@ I fumetti da edicola: ce l'ho o mi manca. PWA su Cloudflare Workers + D1, un acc
 - Foto delle copertine: ritaglio a quattro angoli, raddrizzamento e riduzione nel browser
   (`public/js/photo.js`, `public/js/photo-core.js`); arrivano solo copertina (1600 px) e miniatura
   (320 px) in WebP o JPEG, salvate in un bucket R2 privato e lette solo attraverso il Worker.
+  Gli angoli si cercano da soli staccando la copertina dallo sfondo (`public/js/photo-detect.js`);
+  titolo e prezzo si leggono sul telefono con [Tesseract.js](https://github.com/naptha/tesseract.js)
+  e il modello italiano (`public/js/photo-read.js`, `public/js/photo-text.js`). Il motore e il modello
+  (circa 5 MB) si scaricano solo aprendo una foto; il loro worker ha una CSP propria che permette
+  WebAssembly (`public/_headers`), le pagine no.
 - Uso senza rete: service worker (`public/sw.js`) e copia delle serie seguite nel `localStorage`.
   Gli acquisti fatti offline restano in coda sul telefono e partono al ritorno della rete;
   ognuno ha un identificativo, così un invio ripetuto non crea doppioni.
@@ -43,7 +48,8 @@ npm audit
 
 ## Comandi utili
 
-- `npm run vendor:sync`: ricopia le icone Tabler in `public/vendor` dopo un aggiornamento.
+- `npm run vendor:sync`: ricopia in `public/vendor` le icone Tabler e i file di Tesseract (libreria,
+  worker, motore SIMD, modello italiano) dopo un aggiornamento dei pacchetti.
 - `npm run icons`: rigenera le icone PNG della PWA dal logo SVG (serve `rsvg-convert`).
 - `npm run cf-typegen`: rigenera `worker-configuration.d.ts` dopo una modifica a `wrangler.jsonc`.
 
@@ -80,4 +86,5 @@ Un albo con più copertine ha una versione per ogni copertina posseduta.
 ## Licenza
 
 Codice sotto [GPL-3.0](LICENSE). Font Kalam e Atkinson Hyperlegible sotto SIL Open Font License 1.1
-(`public/fonts/OFL.txt`), icone [Tabler](https://tabler.io/icons) sotto licenza MIT.
+(`public/fonts/OFL.txt`), icone [Tabler](https://tabler.io/icons) sotto licenza MIT, Tesseract.js e
+il modello italiano di Tesseract sotto Apache License 2.0 (`public/vendor/tesseract/NOTICE.txt`).

@@ -19,7 +19,10 @@
   },
   "devDependencies": {
     "@tabler/icons-webfont": "^3.54.0",
+    "@tesseract.js-data/ita": "1.0.0",
     "@types/node": "^26.6.11",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.1"

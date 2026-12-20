@@ -1,0 +1,5 @@
+# The worker that reads the cover photo compiles its engine from WebAssembly: allowed in that worker
+# only (the pages keep their own policy, without it). It fetches only the model next to it.
+/vendor/tesseract/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'
+  X-Content-Type-Options: nosniff

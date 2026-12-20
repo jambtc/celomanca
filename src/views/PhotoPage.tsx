@@ -1,4 +1,5 @@
 import type { T } from '../i18n'
+import { priceInput } from '../lib/format'
 import { formatKey, type IssueKey } from '../lib/numbers'
 import type { SeriesRow } from '../services/collection'
 import type { VersionRow } from '../services/issues'
@@ -12,6 +13,8 @@ type Props = {
   series: SeriesRow
   issueKey: IssueKey
   version: VersionRow
+  /** The title already saved for the issue, shown in its field. */
+  issueTitle: string | null
   /** Position among the versions of the issue, for "Version 2" when it has no name. */
   index: number
   /** The issue page. */
@@ -23,10 +26,11 @@ export function versionName(t: T, version: Pick<VersionRow, 'label'>, index: num
 }
 
 /**
- * Photo of one cover: taken or picked, the four corners dragged onto the edges, then straightened
- * and reduced on the phone (public/js/photo.js). The original never leaves the phone.
+ * Photo of one cover: taken or picked, its four corners found (and draggable onto the edges), title and
+ * price read on the cover, then straightened and reduced on the phone (public/js/photo.js). The original
+ * never leaves the phone; title and price are sent as written in their fields.
  */
-export function PhotoPage({ t, notice, series, issueKey, version, index, base }: Props) {
+export function PhotoPage({ t, notice, series, issueKey, version, issueTitle, index, base }: Props) {
   const name = versionName(t, version, index)
   const issueName = t('{series} no. {number}', { series: series.name, number: formatKey(issueKey) })
   const action = `${base}/versioni/${version.id}/foto`
@@ -44,6 +48,11 @@ export function PhotoPage({ t, notice, series, issueKey, version, index, base }:
       tooBig: t('The photo is still too heavy after reducing it. Crop it closer to the cover.'),
       failed: t('The photo was not saved. Check the connection and try again.'),
       signedOut: t('Your session has expired: sign in again, then repeat the photo.'),
+      readingCover: t('Reading the title and price on the cover…'),
+      readDone: t('Read on the cover: check them before saving.'),
+      readNothing: t('They cannot be read on this cover: write them here if you like.'),
+      badPrice: t('The price is not valid: write it like 5,80.'),
+      badFields: t('Check the title and the price, then save again.'),
     },
   }
   return (
@@ -78,7 +87,7 @@ export function PhotoPage({ t, notice, series, issueKey, version, index, base }:
 
       <section class="photo-edit" id="photo-edit" hidden aria-labelledby="photo-edit-title">
         <h2 id="photo-edit-title" class="handnote">
-          {t('Drag the four corners onto the edges of the cover.')}
+          {t('Check the four corners: drag them onto the edges of the cover if needed.')}
         </h2>
         <div class="photo-stage" id="photo-stage"></div>
         <div class="actions-row">
@@ -90,6 +99,29 @@ export function PhotoPage({ t, notice, series, issueKey, version, index, base }:
             <i class="ti ti-arrow-back-up" aria-hidden="true"></i>
             {t('Another photo')}
           </button>
+        </div>
+        <div class="photo-read form" role="group" aria-labelledby="photo-read-title">
+          <div>
+            <h3 id="photo-read-title">{t('Title and price')}</h3>
+            <p class="hint photo-read-status" id="photo-read-status" role="status" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="read-title">{t('Title')}</label>
+            <input class="input" id="read-title" maxlength={200} autocomplete="off" value={issueTitle ?? ''} />
+          </div>
+          <div class="field">
+            <label for="read-price">{t('Cover price')}</label>
+            <input
+              class="input"
+              id="read-price"
+              inputmode="decimal"
+              maxlength={20}
+              autocomplete="off"
+              placeholder="5,80"
+              value={version.price_cents !== null ? priceInput(version.price_cents) : ''}
+            />
+            <p class="hint">{t('What you leave empty stays as it is.')}</p>
+          </div>
         </div>
         <button type="button" class="btn btn-big btn-block btn-primary photo-save" id="photo-save">
           <i class="ti ti-check" aria-hidden="true"></i>

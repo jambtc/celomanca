@@ -425,6 +425,12 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 .photo-frame-under { stroke: var(--ink-deep); stroke-width: 6px; }
 .photo-frame-line { stroke: var(--highlighter); stroke-width: 3px; }
 
+/* Title and price: read on the cover, written by hand when they cannot be. */
+.photo-read { margin-top: var(--q); }
+.photo-read h3 { margin: 0; }
+.photo-read .photo-read-status { margin: 0; }
+.photo-read .photo-read-status:empty { display: none; }
+
 /* Corner handles: a ring big enough for a thumb, readable on light and dark covers. */
 .corner {
   position: absolute;

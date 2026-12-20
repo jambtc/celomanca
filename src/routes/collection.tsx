@@ -17,6 +17,8 @@ import {
   getVersion,
   listAllVersions,
   listSeriesVersions,
+  setIssueTitle,
+  setVersionPrice,
   suggestedPrice,
   updateIssue,
   updateVersionPurchase,
@@ -42,7 +44,7 @@ import { nowSeconds } from '../lib/db'
 import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
 import { deleteUser, findUserById, setPassword } from '../services/users'
-import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
+import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, photoTextSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
 import { AccountPage } from '../views/AccountPage'
 import { CollectionPage } from '../views/CollectionPage'
 import { EdicolaIndexPage, EdicolaSeriesPage } from '../views/EdicolaPages'
@@ -360,10 +362,10 @@ async function versionParams(c: Context<AppEnv>) {
   const params = await issueParams(c)
   const versionId = idParam.safeParse(c.req.param('versionId'))
   if (!params || !versionId.success) return null
-  const { versions } = await getIssue(c.env.DB, params.series.id, params.key)
+  const { issue, versions } = await getIssue(c.env.DB, params.series.id, params.key)
   const index = versions.findIndex((version) => version.id === versionId.data)
   if (index === -1) return null
-  return { ...params, version: versions[index]!, index, base: `/serie/${params.series.id}/numeri/${urlKey(params.key)}` }
+  return { ...params, issue, version: versions[index]!, index, base: `/serie/${params.series.id}/numeri/${urlKey(params.key)}` }
 }
 
 collectionRoutes.get('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c) => {
@@ -371,11 +373,23 @@ collectionRoutes.get('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c
   if (!params) return notFound(c)
   return renderPage(
     c,
-    <PhotoPage t={t} notice={noticeFrom(c, t)} series={params.series} issueKey={params.key} version={params.version} index={params.index} base={params.base} />,
+    <PhotoPage
+      t={t}
+      notice={noticeFrom(c, t)}
+      series={params.series}
+      issueKey={params.key}
+      version={params.version}
+      issueTitle={params.issue?.title ?? null}
+      index={params.index}
+      base={params.base}
+    />,
   )
 })
 
-/** Multipart from the photo script: `cover` and `thumb`, same format, within the size limits. JSON answers. */
+/**
+ * Multipart from the photo script: `cover` and `thumb`, same format, within the size limits; `title` and
+ * `price` when written (or read on the cover), for the issue and this version. JSON answers.
+ */
 collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c) => {
   const params = await versionParams(c)
   if (!params) return c.json({ error: 'not_found' }, 404)
@@ -385,6 +399,8 @@ collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (
   const body = await c.req.parseBody()
   const files = { cover: body.cover, thumb: body.thumb }
   if (!(files.cover instanceof File) || !(files.thumb instanceof File)) return c.json({ error: 'invalid' }, 400)
+  const fields = photoTextSchema.safeParse({ title: body.title, price: body.price })
+  if (!fields.success) return c.json({ error: 'invalid' }, 400)
   for (const size of ['cover', 'thumb'] as const) {
     const file = files[size] as File
     if (file.size === 0 || file.size > PHOTO_SIZES[size].maxBytes) return c.json({ error: 'too_large' }, 413)
@@ -393,6 +409,9 @@ collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (
   const type = imageType(new Uint8Array(bytes.cover))
   if (type === null || imageType(new Uint8Array(bytes.thumb)) !== type) return c.json({ error: 'type' }, 415)
   await savePhoto(c.env.DB, c.env.COVERS, me(c).id, params.version.id, type, bytes)
+  const { title, price } = fields.data
+  if (title !== undefined) await setIssueTitle(c.env.DB, params.series.id, params.key, title)
+  if (price !== undefined) await setVersionPrice(c.env.DB, params.version.id, price)
   return c.json({ ok: true, redirect: `${params.base}?msg=photo_saved` })
 })
 

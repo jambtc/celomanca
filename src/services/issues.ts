@@ -187,6 +187,19 @@ export async function updateVersionPurchase(
   return Number(result.meta.changes ?? 0) === 1
 }
 
+/** The title of an issue already in the collection (the photo page: it has the version photographed). */
+export async function setIssueTitle(db: D1Database, seriesId: number, key: IssueKey, title: string): Promise<void> {
+  await db
+    .prepare('UPDATE issue SET title = ?, updated_at = ? WHERE series_id = ? AND number = ? AND suffix = ?')
+    .bind(title, nowSeconds(), seriesId, key.number, key.suffix)
+    .run()
+}
+
+/** The cover price of a version; the caller has checked that the version is the user's. */
+export async function setVersionPrice(db: D1Database, versionId: number, cents: number): Promise<void> {
+  await db.prepare('UPDATE issue_version SET price_cents = ? WHERE id = ?').bind(cents, versionId).run()
+}
+
 /** Removes an issue added by mistake. Refused while it has versions. */
 export async function deleteIssue(db: D1Database, seriesId: number, key: IssueKey): Promise<boolean> {
   const result = await db

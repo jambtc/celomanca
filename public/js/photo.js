@@ -1,9 +1,12 @@
-// Photo of a cover, all on the phone: open the photo (turned the right way up), drag the four
-// corners onto the edges, straighten, reduce to cover and thumbnail, send only those two.
+// Photo of a cover, all on the phone: open the photo (turned the right way up), find the four corners
+// (draggable onto the edges), stand the cover upright, read its title and price, straighten, reduce to
+// cover and thumbnail, send only those two with the title and price as written in the fields.
 // Re-encoding drops the EXIF data (position included); the original never leaves the phone.
 
 import { el } from './core.js'
 import { coverSize, fitLongSide, startCorners, straighten } from './photo-core.js'
+import { detectCorners, orderCorners } from './photo-detect.js'
+import { readCover } from './photo-read.js'
 
 const data = JSON.parse(document.getElementById('photo-data').textContent)
 const text = data.text
@@ -14,16 +17,27 @@ const stage = $('photo-stage')
 const status = $('photo-status')
 const current = $('photo-current')
 const saveButton = $('photo-save')
+const readStatus = $('photo-read-status')
+const titleField = $('read-title')
+const priceField = $('read-price')
 
 // The photo is kept at most this large while editing: enough detail, bounded memory.
 const WORK_SIDE = 2400
+// The corners are looked for on a copy this small: quick on any phone, precise enough to start from.
+const DETECT_SIDE = 480
 const SVG = 'http://www.w3.org/2000/svg'
+// The price as the app takes it ("5,80", "€ 4.90"); the server checks it again.
+const PRICE = /^\s*(€\s*)?\d{1,5}([.,]\d{1,2})?\s*$/
 
 let work = null
 let corners = []
 let handles = []
 let shapes = []
 let busy = false
+// Moved a corner or turned the photo since opening it: then a late reading never turns it again.
+let touched = false
+// The reading under way; a newer photo makes an older reading stale.
+let reading = 0
 
 function say(message, error = false) {
   status.textContent = message
@@ -67,12 +81,57 @@ async function open(file) {
   const size = fitLongSide(bitmap.width, bitmap.height, WORK_SIDE)
   work = draw(canvasOf(size.width, size.height), bitmap)
   bitmap.close?.()
-  corners = startCorners(work.width, work.height)
+  corners = findCorners(work) ?? startCorners(work.width, work.height)
+  touched = false
+  // A cover lying across the photo is stood upright: in a photo taken sideways its top is on the right.
+  const lying = coverSize(corners)
+  if (lying.width > lying.height * 1.05) turn(false)
   say('')
-  showEditor()
+  showEditor(true)
+  read()
 }
 
-function showEditor() {
+/** The corners of the cover found on a small copy of the photo, in the photo's pixels; null if unsure. */
+function findCorners(photo) {
+  try {
+    const size = fitLongSide(photo.width, photo.height, DETECT_SIDE)
+    const small = draw(canvasOf(size.width, size.height), photo)
+    const found = detectCorners(small.getContext('2d').getImageData(0, 0, size.width, size.height))
+    if (!found) return null
+    const scale = photo.width / size.width
+    return found.map((point) => ({ x: point.x * scale, y: point.y * scale }))
+  } catch {
+    return null
+  }
+}
+
+/** Title and price read on the cover fill the fields still empty; nothing is lost if reading fails. */
+async function read() {
+  const id = ++reading
+  if (titleField.value.trim() && priceField.value.trim()) {
+    readStatus.textContent = ''
+    return
+  }
+  readStatus.textContent = text.readingCover
+  try {
+    const found = await readCover(work, corners)
+    if (id !== reading || !work) return
+    // Read only upside down: the photo was turned the wrong way, so it gets a half turn.
+    if (found.upsideDown && !touched) {
+      turn(true)
+      turn(true)
+      showEditor()
+    }
+    if (found.title && !titleField.value.trim()) titleField.value = found.title
+    if (found.price && !priceField.value.trim()) priceField.value = found.price
+    readStatus.textContent = found.title || found.price ? text.readDone : text.readNothing
+  } catch {
+    if (id === reading) readStatus.textContent = text.readNothing
+  }
+}
+
+/** Draws the photo with its corners; `scroll` brings the editor into view (only when a photo opens). */
+function showEditor(scroll = false) {
   work.className = 'photo-canvas'
   work.setAttribute('aria-hidden', 'true')
   const svg = document.createElementNS(SVG, 'svg')
@@ -99,7 +158,7 @@ function showEditor() {
   pick.hidden = true
   if (current) current.hidden = true
   edit.hidden = false
-  edit.scrollIntoView({ block: 'start' })
+  if (scroll) edit.scrollIntoView({ block: 'start' })
 }
 
 function layout() {
@@ -120,6 +179,7 @@ function bindHandle(handle, index) {
   })
   handle.addEventListener('pointermove', (event) => {
     if (!handle.hasPointerCapture(event.pointerId)) return
+    touched = true
     const box = stage.getBoundingClientRect()
     corners[index] = {
       x: clamp(((event.clientX - box.left) / box.width) * work.width, work.width),
@@ -133,6 +193,7 @@ function bindHandle(handle, index) {
     const move = moves[event.key]
     if (!move) return
     event.preventDefault()
+    touched = true
     const step = (event.shiftKey ? 0.05 : 0.01) * Math.max(work.width, work.height)
     const point = corners[index]
     corners[index] = { x: clamp(point.x + move[0] * step, work.width), y: clamp(point.y + move[1] * step, work.height) }
@@ -140,18 +201,29 @@ function bindHandle(handle, index) {
   })
 }
 
-/** A quarter turn clockwise; the corners follow the photo and keep their place on screen. */
-function rotate() {
-  if (!work || busy) return
+/** A quarter turn of the photo, clockwise or not; the corners follow it. */
+function turn(clockwise) {
   const turned = canvasOf(work.height, work.width)
   const context = turned.getContext('2d')
-  context.translate(turned.width, 0)
-  context.rotate(Math.PI / 2)
+  if (clockwise) {
+    context.translate(turned.width, 0)
+    context.rotate(Math.PI / 2)
+  } else {
+    context.translate(0, turned.height)
+    context.rotate(-Math.PI / 2)
+  }
   context.drawImage(work, 0, 0)
-  const turn = (point) => ({ x: work.height - point.y, y: point.x })
-  const [tl, tr, br, bl] = corners
-  corners = [turn(bl), turn(tl), turn(tr), turn(br)]
+  const { width, height } = work
+  const move = clockwise ? (point) => ({ x: height - point.y, y: point.x }) : (point) => ({ x: point.y, y: width - point.x })
+  corners = orderCorners(corners.map(move))
   work = turned
+}
+
+/** The Rotate button: a quarter turn clockwise, shown at once. */
+function rotate() {
+  if (!work || busy) return
+  touched = true
+  turn(true)
   showEditor()
 }
 
@@ -189,6 +261,13 @@ function setBusy(value) {
 
 async function save() {
   if (!work || busy) return
+  const title = titleField.value.trim()
+  const price = priceField.value.trim()
+  if (price && !PRICE.test(price)) {
+    say(text.badPrice, true)
+    priceField.focus()
+    return
+  }
   setBusy(true)
   say(text.preparing)
   // Let the message appear before the heavy work starts.
@@ -215,9 +294,16 @@ async function save() {
     const form = new FormData()
     form.append('cover', coverBlob, `cover.${extension}`)
     form.append('thumb', thumbBlob, `thumb.${extension}`)
+    // Empty fields are not sent: what is already saved stays as it is.
+    if (title) form.append('title', title)
+    if (price) form.append('price', price)
     const response = await fetch(data.action, { method: 'POST', body: form, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
     if (response.status === 401) {
       say(text.signedOut, true)
+      return
+    }
+    if (response.status === 400) {
+      say(text.badFields, true)
       return
     }
     const result = response.ok ? await response.json() : null
@@ -235,6 +321,7 @@ async function save() {
 
 function again() {
   if (busy) return
+  reading++
   work = null
   stage.replaceChildren()
   edit.hidden = true
