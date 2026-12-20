@@ -59,7 +59,6 @@ Senza chiave Brevo e mittente, registrazione e recupero password rispondono "ema
 La configurazione di produzione è `env.production` in `wrangler.jsonc` (dominio `celomanca.jamprojects.it`).
 
 ```bash
-npx wrangler d1 create celomanca          # una volta: copiare l'id in env.production
 npm run db:migrate:production
 npx wrangler secret put BREVO_API_KEY --env production
 npm run deploy

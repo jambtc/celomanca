@@ -56,8 +56,7 @@
         {
           "binding": "DB",
           "database_name": "celomanca",
-          // Replace with the id printed by `wrangler d1 create celomanca`.
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "0038d7fc-e121-4474-b546-a8a7989feea7",
           "migrations_dir": "migrations"
         }
       ],
