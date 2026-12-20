@@ -168,6 +168,23 @@ export async function deleteIssue(db: D1Database, seriesId: number, key: IssueKe
   return Number(result.meta.changes ?? 0) === 1
 }
 
+/**
+ * The price to offer for a new cover: the latest priced cover of this issue, otherwise the latest
+ * priced cover in the series (newest purchase first). Null when the series has no price yet.
+ */
+export async function suggestedPrice(db: D1Database, seriesId: number, key: IssueKey): Promise<number | null> {
+  const row = await db
+    .prepare(
+      `SELECT v.price_cents FROM issue_version v JOIN issue i ON i.id = v.issue_id
+        WHERE i.series_id = ? AND v.price_cents IS NOT NULL
+        ORDER BY (i.number = ? AND i.suffix = ?) DESC, v.purchased_on IS NULL, v.purchased_on DESC, v.id DESC
+        LIMIT 1`,
+    )
+    .bind(seriesId, key.number, key.suffix)
+    .first<{ price_cents: number }>()
+  return row?.price_cents ?? null
+}
+
 export async function listSeriesVersions(db: D1Database, seriesId: number): Promise<VersionRow[]> {
   const { results } = await db
     .prepare('SELECT v.* FROM issue_version v JOIN issue i ON i.id = v.issue_id WHERE i.series_id = ? ORDER BY v.issue_id, v.id')

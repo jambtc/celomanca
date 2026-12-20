@@ -8,7 +8,7 @@ import { underLimit } from '../lib/rateLimit'
 import { CLEAR_SITE_DATA } from '../middleware/security'
 import { computeEntries, latestMissing, stateOf, summarize, type Entry, type SeriesRow } from '../services/collection'
 import { collectionCsv, collectionJson, loadCollection } from '../services/export'
-import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, listAllVersions, listSeriesVersions, updateIssue, type VersionRow } from '../services/issues'
+import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, listAllVersions, listSeriesVersions, suggestedPrice, updateIssue, type VersionRow } from '../services/issues'
 import { clientEntries, lookup, lookupData, parseLookup, type OfflineData } from '../services/lookup'
 import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
@@ -222,9 +222,19 @@ collectionRoutes.get('/serie/:id/numeri/:key', async (c) => {
   const params = await issueParams(c)
   if (!params) return notFound(c)
   const { issue, versions } = await getIssue(c.env.DB, params.series.id, params.key)
+  const price = await suggestedPrice(c.env.DB, params.series.id, params.key)
   return renderPage(
     c,
-    <IssuePage t={t} notice={noticeFrom(c, t)} series={params.series} issueKey={params.key} issue={issue} state={stateOf(issue)} versions={versions} />,
+    <IssuePage
+      t={t}
+      notice={noticeFrom(c, t)}
+      series={params.series}
+      issueKey={params.key}
+      issue={issue}
+      state={stateOf(issue)}
+      versions={versions}
+      price={price}
+    />,
   )
 })
 

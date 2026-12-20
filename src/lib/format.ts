@@ -12,6 +12,11 @@ export function formatPrice(cents: number): string {
   return `€ ${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`
 }
 
+/** 580 -> "5,80": a price as it is typed in a form field. */
+export function priceInput(cents: number): string {
+  return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+}
+
 /** "2026-12-19" -> "19/12/2026". */
 export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-')

@@ -11,6 +11,7 @@ function Head({ title, t }: { title: string; t: T }) {
       <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       <meta name="theme-color" content="#fbfaf4" />
       <meta name="description" content={t('Your comics from the newsstand: got it or missing, in a second.')} />
+      <meta name="mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-title" content="Celomanca" />
       <link rel="icon" type="image/svg+xml" href="/img/logo.svg" />

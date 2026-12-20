@@ -90,12 +90,12 @@ export function SeriesPage({ t, notice, series, previous, entries, summary }: Pr
               </div>
               <div class="field">
                 <label for="price">{t('Price')}</label>
-                <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} placeholder="4,90" />
+                <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} placeholder="5,80" />
               </div>
             </div>
           </details>
           <button type="submit" class="btn btn-primary btn-block">
-            {t('Write them in')}
+            {t('Save')}
           </button>
         </form>
       </section>

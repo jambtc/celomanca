@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { computeEntries, summarize } from '../src/services/collection'
-import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, MAX_VERSIONS_PER_ISSUE, updateIssue } from '../src/services/issues'
+import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, MAX_VERSIONS_PER_ISSUE, suggestedPrice, updateIssue } from '../src/services/issues'
 import { getSeries, listIssues } from '../src/services/series'
 import { createTestD1 } from './helpers/d1'
 import { addSeries, ME } from './helpers/fixtures'
@@ -86,6 +86,18 @@ describe('versions', () => {
     // The same reference on another issue is another purchase.
     expect((await addVersion(db, dd, key(6), {}, ref)).ok).toBe(true)
     expect((await getIssue(db, dd, key(6))).versions).toHaveLength(1)
+  })
+
+  it('suggests the price of this issue first, then the latest price in the series', async () => {
+    expect(await suggestedPrice(db, dd, key(482))).toBeNull()
+    await addVersion(db, dd, key(480), { purchasedOn: '2026-10-25', price: 490 })
+    await addVersion(db, dd, key(481), { purchasedOn: '2026-11-25', price: 580 })
+    await addVersion(db, dd, key(479), {})
+    expect(await suggestedPrice(db, dd, key(482))).toBe(580)
+    expect(await suggestedPrice(db, dd, key(480))).toBe(490)
+    // Another series never lends its prices.
+    const other = await addSeries(db, { name: 'Other' })
+    expect(await suggestedPrice(db, other, key(481))).toBeNull()
   })
 
   it(`stops at ${MAX_VERSIONS_PER_ISSUE} versions`, async () => {

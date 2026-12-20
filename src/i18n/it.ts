@@ -247,7 +247,6 @@ export const it: Readonly<Record<string, string>> = {
   'Purchase date and price (only for "Got it")': 'Data di acquisto e prezzo (solo per "Ce l\'ho")',
   'Purchase date': 'Data di acquisto',
   Price: 'Prezzo',
-  'Write them in': 'Segnali',
   'All issues': 'Tutti i numeri',
   'Set the last issue released, or mark the issues you have.': "Imposta l'ultimo numero uscito, oppure segna i numeri che hai.",
   Archive: 'Archivia',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatPrice, isIsoDate, parsePriceCents } from '../src/lib/format'
+import { formatDate, formatPrice, isIsoDate, parsePriceCents, priceInput } from '../src/lib/format'
 
 describe('prices', () => {
   it.each([
@@ -14,6 +14,12 @@ describe('prices', () => {
 
   it.each(['', 'abc', '4,999', '-1', '1,2,3', '123456'])('refuses %j', (input) => {
     expect(parsePriceCents(input)).toBeNull()
+  })
+
+  it('writes a price back as it is typed', () => {
+    expect(priceInput(580)).toBe('5,80')
+    expect(priceInput(5)).toBe('0,05')
+    expect(parsePriceCents(priceInput(1290))).toBe(1290)
   })
 
   it('formats in euro', () => {

@@ -291,6 +291,10 @@ describe('collection', () => {
     expect(body).toContain('Copertina A')
     expect(body).toContain('Copertina C')
     expect(body).toContain('Altra versione')
+    // The next cover starts from the price already paid.
+    expect(body).toMatch(/id="price"[^>]*value="4,90"/)
+    const fresh = await (await get(`/serie/${id}/numeri/482`, { cookie })).text()
+    expect(fresh).toMatch(/id="price"[^>]*value="4,90"/)
   })
 
   it('deletes a series only with its exact name', async () => {

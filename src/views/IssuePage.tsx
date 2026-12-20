@@ -1,5 +1,5 @@
 import type { T } from '../i18n'
-import { formatDate, formatPrice } from '../lib/format'
+import { formatDate, formatPrice, priceInput } from '../lib/format'
 import { formatKey, urlKey, type IssueKey } from '../lib/numbers'
 import type { EntryState, IssueRow, SeriesRow } from '../services/collection'
 import type { VersionRow } from '../services/issues'
@@ -14,9 +14,11 @@ type Props = {
   issue: IssueRow | null
   state: EntryState
   versions: VersionRow[]
+  /** Prefilled price for a new cover (the last one paid in this issue or series), in cents. */
+  price: number | null
 }
 
-export function IssuePage({ t, notice, series, issueKey, issue, state, versions }: Props) {
+export function IssuePage({ t, notice, series, issueKey, issue, state, versions, price }: Props) {
   const base = `/serie/${series.id}/numeri/${urlKey(issueKey)}`
   return (
     <AppLayout
@@ -69,7 +71,7 @@ export function IssuePage({ t, notice, series, issueKey, issue, state, versions 
           </div>
           <div class="field">
             <label for="price">{t('Price')}</label>
-            <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} placeholder="4,90" />
+            <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} value={price !== null ? priceInput(price) : ''} placeholder="5,80" />
           </div>
           <button type="submit" class="btn btn-primary btn-block">
             {versions.length === 0 ? t('Got it') : t('Another version')}
