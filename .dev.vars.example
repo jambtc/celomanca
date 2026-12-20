@@ -1,0 +1,3 @@
+# Copy to .dev.vars (git-ignored). Local development only, never in production.
+# 1 = outgoing emails (confirmation, password links) are written to the dev server log.
+EMAIL_DEV_LOG=1

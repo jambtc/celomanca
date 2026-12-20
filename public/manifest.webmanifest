@@ -1,0 +1,18 @@
+{
+  "name": "Celomanca",
+  "short_name": "Celomanca",
+  "description": "I miei fumetti: ce l'ho o mi manca.",
+  "lang": "it",
+  "start_url": "/collezione",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbfaf4",
+  "theme_color": "#fbfaf4",
+  "icons": [
+    { "src": "/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/img/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/img/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/img/logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

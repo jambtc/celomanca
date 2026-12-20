@@ -1,0 +1,380 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp } from '../src/index'
+import { createTestD1 } from './helpers/d1'
+import { addSeries, addUser } from './helpers/fixtures'
+
+const LOCAL = 'https://celomanca.test'
+const PASSWORD = 'una password lunga'
+let db: D1Database
+let env: Record<string, unknown>
+const app = createApp()
+
+type Options = { cookie?: string; origin?: string }
+const get = (path: string, { cookie }: Options = {}) => app.request(`${LOCAL}${path}`, { headers: cookie ? { Cookie: cookie } : {} }, env)
+const post = (path: string, fields: Record<string, string>, { cookie, origin = LOCAL }: Options = {}) =>
+  app.request(
+    `${LOCAL}${path}`,
+    {
+      method: 'POST',
+      body: new URLSearchParams(fields),
+      headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}) },
+    },
+    env,
+  )
+
+/** The session cookie set by a response, ready for the Cookie header. */
+function sessionCookie(response: Response): string {
+  const header = response.headers.get('set-cookie') ?? ''
+  const match = /(__Host-cm_session=[^;]+)/.exec(header)
+  if (!match) throw new Error(`no session cookie in ${header}`)
+  return match[1]!
+}
+
+async function signIn(email = 'me@example.com'): Promise<{ id: number; cookie: string }> {
+  const id = await addUser(db, email, PASSWORD)
+  const response = await post('/accedi', { email, password: PASSWORD, remember: '1' })
+  expect(response.status).toBe(303)
+  return { id, cookie: sessionCookie(response) }
+}
+
+/** Links written to the log by the development mailer. */
+function mailedLinks(log: { mock: { calls: unknown[][] } }): string[] {
+  return log.mock.calls.flatMap((call) => [...String(call[0]).matchAll(/https:\/\/celomanca\.test\S+/g)].map((m) => m[0]))
+}
+
+beforeEach(() => {
+  db = createTestD1()
+  env = { DB: db, EMAIL_DEV_LOG: '1' }
+})
+
+describe('public pages', () => {
+  it('shows the homepage with the demo answered by the server', async () => {
+    const page = await get('/?n=482')
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-security-policy')).toContain("script-src 'self'")
+    const body = await page.text()
+    expect(body).toContain('Mi <em>manca?</em>')
+    expect(body).toContain('answer answer-missing')
+    expect(body).toContain('href="/registrati"')
+  })
+
+  it('lists the versions of an owned demo issue', async () => {
+    const body = await (await get('/?n=481')).text()
+    expect(body).toContain('answer answer-owned')
+    expect(body).toContain('Copertina A, Copertina C')
+  })
+
+  it('keeps the embedded data inert inside its script element', async () => {
+    const body = await (await get('/')).text()
+    const json = /<script type="application\/json" id="lookup-data">([^<]*)<\/script>/.exec(body)
+    expect(json).not.toBeNull()
+    expect(JSON.parse(json![1]!).entries['481'].s).toBe('o')
+  })
+
+  it('marks missing privacy details instead of inventing them', async () => {
+    expect(await (await get('/privacy')).text()).toContain('da completare')
+    env.PRIVACY_CONTROLLER = 'Mario Rossi'
+    env.PRIVACY_CONTACT = 'privacy@example.com'
+    const page = await (await get('/privacy')).text()
+    expect(page).toContain('Mario Rossi')
+    expect(page).toContain('href="mailto:privacy@example.com"')
+    expect(page).toContain('Brevo')
+  })
+
+  it('answers 404 with the notebook page', async () => {
+    const response = await get('/nothing')
+    expect(response.status).toBe(404)
+    expect(await response.text()).toContain('non è nel quaderno')
+  })
+})
+
+describe('signup and email confirmation', () => {
+  it('signs up, confirms the email and opens the collection', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const response = await post('/registrati', { email: 'New@Example.com', password: PASSWORD, privacy: '1' })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('Controlla la tua email')
+    const [link] = mailedLinks(log)
+    log.mockRestore()
+    expect(link).toMatch(/\/email\/conferma\?token=[\w-]{43}$/)
+
+    // Not signed in before the confirmation.
+    expect((await post('/accedi', { email: 'new@example.com', password: PASSWORD })).status).toBe(403)
+
+    const page = await get(link!.replace(LOCAL, ''))
+    expect(await page.text()).toContain('Conferma e inizia')
+    const token = new URL(link!).searchParams.get('token')!
+    const confirmed = await post('/email/conferma', { token })
+    expect(confirmed.headers.get('location')).toBe('/collezione?msg=welcome')
+    const collection = await get('/collezione', { cookie: sessionCookie(confirmed) })
+    expect(collection.status).toBe(200)
+    expect(await collection.text()).toContain('Una pagina bianca')
+    // The link works once.
+    expect((await post('/email/conferma', { token })).status).toBe(400)
+  })
+
+  it('answers the same for an email that already has an account', async () => {
+    await addUser(db, 'me@example.com')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const response = await post('/registrati', { email: 'me@example.com', password: PASSWORD, privacy: '1' })
+    const mails = log.mock.calls.map((call) => String(call[0]))
+    log.mockRestore()
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('Controlla la tua email')
+    expect(mails.join('\n')).toContain('/password/dimenticata')
+    expect(mails.join('\n')).not.toContain('token=')
+  })
+
+  it('needs the privacy box and a long enough password', async () => {
+    expect(await (await post('/registrati', { email: 'a@example.com', password: PASSWORD })).text()).toContain('informativa privacy')
+    expect(await (await post('/registrati', { email: 'a@example.com', password: 'corta', privacy: '1' })).text()).toContain('almeno 10 caratteri')
+  })
+
+  it('refuses to sign up when no email can be sent', async () => {
+    env.EMAIL_DEV_LOG = undefined
+    expect((await post('/registrati', { email: 'a@example.com', password: PASSWORD, privacy: '1' })).status).toBe(503)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM user').first<{ n: number }>()).toEqual({ n: 0 })
+  })
+
+  it('stops after too many attempts', async () => {
+    env.SIGNUP_RATE_LIMITER = { limit: async () => ({ success: false }) }
+    expect((await post('/registrati', { email: 'a@example.com', password: PASSWORD, privacy: '1' })).status).toBe(429)
+  })
+})
+
+describe('sign in and out', () => {
+  it('gives the same answer for an unknown email and a wrong password', async () => {
+    await addUser(db, 'me@example.com', PASSWORD)
+    const unknown = await post('/accedi', { email: 'nobody@example.com', password: PASSWORD })
+    const wrong = await post('/accedi', { email: 'me@example.com', password: 'sbagliata sbagliata' })
+    expect(unknown.status).toBe(400)
+    expect(wrong.status).toBe(400)
+    expect(await unknown.text()).toContain('Email o password sbagliate.')
+    expect(await wrong.text()).toContain('Email o password sbagliate.')
+    expect(unknown.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('sets a secure, http-only session cookie', async () => {
+    await addUser(db, 'me@example.com', PASSWORD)
+    const response = await post('/accedi', { email: 'ME@example.com', password: PASSWORD, remember: '1' })
+    expect(response.headers.get('location')).toBe('/collezione')
+    const cookie = response.headers.get('set-cookie')!
+    expect(cookie).toMatch(/^__Host-cm_session=[\w-]{43};/)
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('Secure')
+    expect(cookie).toContain('SameSite=Lax')
+    expect(cookie).toContain('Path=/')
+  })
+
+  it('stops after too many attempts', async () => {
+    await addUser(db, 'me@example.com', PASSWORD)
+    env.LOGIN_RATE_LIMITER = { limit: async () => ({ success: false }) }
+    expect((await post('/accedi', { email: 'me@example.com', password: PASSWORD })).status).toBe(429)
+  })
+
+  it('sends visitors of private pages to the sign-in page', async () => {
+    for (const path of ['/collezione', '/edicola', '/edicola/1', '/serie/1', '/account', '/account/esporta.csv']) {
+      const response = await get(path)
+      expect(response.status, path).toBe(303)
+      expect(response.headers.get('location'), path).toBe('/accedi')
+    }
+  })
+
+  it('signs out and the old cookie stops working', async () => {
+    const { cookie } = await signIn()
+    expect((await post('/esci', {}, { cookie })).headers.get('location')).toBe('/?msg=signed_out')
+    expect((await get('/collezione', { cookie })).status).toBe(303)
+  })
+
+  it('sends a signed-in user from the sign-in page to the collection', async () => {
+    const { cookie } = await signIn()
+    expect((await get('/accedi', { cookie })).headers.get('location')).toBe('/collezione')
+  })
+})
+
+describe('password reset', () => {
+  it('sends a link that sets a new password once and closes the old sessions', async () => {
+    const { cookie } = await signIn()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await (await post('/password/dimenticata', { email: 'me@example.com' })).text()).toContain('Controlla la tua email')
+    const [link] = mailedLinks(log)
+    log.mockRestore()
+    expect(link).toMatch(/\/password\/nuova\?token=[\w-]{43}$/)
+    const token = new URL(link!).searchParams.get('token')!
+
+    expect(await (await get(`/password/nuova?token=${token}`)).text()).toContain('Salva la nuova password')
+    expect((await post('/password/nuova', { token, password: 'corta' })).status).toBe(400)
+    expect((await post('/password/nuova', { token, password: 'nuova password lunga' })).headers.get('location')).toBe('/accedi?msg=password_reset')
+    expect((await post('/password/nuova', { token, password: 'altra password lunga' })).status).toBe(400)
+
+    expect((await get('/collezione', { cookie })).status).toBe(303)
+    expect((await post('/accedi', { email: 'me@example.com', password: 'nuova password lunga' })).status).toBe(303)
+  })
+
+  it('answers the same for an unknown email and sends nothing', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const response = await post('/password/dimenticata', { email: 'nobody@example.com' })
+    const sent = log.mock.calls.length
+    log.mockRestore()
+    expect(await response.text()).toContain('Controlla la tua email')
+    expect(sent).toBe(0)
+  })
+})
+
+describe('collection', () => {
+  it('creates a series from the form and shows it', async () => {
+    const { cookie } = await signIn()
+    const created = await post('/serie', { name: 'Dylan Dog', publisher: 'Sergio Bonelli Editore', frequency: 'monthly', releaseDay: '31', startNumber: '1', lastReleasedNumber: '3' }, { cookie })
+    expect(created.status).toBe(303)
+    const location = created.headers.get('location')!
+    expect(location).toMatch(/^\/serie\/\d+\?msg=created$/)
+    const page = await get(location, { cookie })
+    expect(page.status).toBe(200)
+    expect(page.headers.get('cache-control')).toBe('no-store')
+    const body = await page.text()
+    expect(body).toContain('Serie creata.')
+    expect(body).toContain('Mancano: 3')
+  })
+
+  it('applies a bulk list and reports the counts', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { lastReleasedNumber: 5 }, userId)
+    const response = await post(`/serie/${id}/numeri`, { numbers: '1-3, 418 bis', action: 'owned' }, { cookie })
+    expect(response.headers.get('location')).toBe(`/serie/${id}?n=4&u=0&msg=bulk`)
+    const body = await (await get(`/serie/${id}`, { cookie })).text()
+    expect(body).toContain('Ce l&#39;ho: 4')
+    expect(body).toContain(`href="/serie/${id}/numeri/418-bis"`)
+  })
+
+  it('sends a wrong list back with a fixed message, not the input', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    const response = await post(`/serie/${id}/numeri`, { numbers: '<script>alert(1)</script>', action: 'owned' }, { cookie })
+    expect(response.headers.get('location')).toBe(`/serie/${id}?msg=numbers`)
+  })
+
+  it('escapes stored text', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { name: '<b>Dylan</b>' }, userId)
+    const body = await (await get(`/serie/${id}`, { cookie })).text()
+    expect(body).not.toContain('<b>Dylan</b>')
+    expect(body).toContain('&lt;b&gt;Dylan&lt;/b&gt;')
+  })
+
+  it('adds versions on the issue page', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    const added = await post(`/serie/${id}/numeri/481/versioni`, { label: 'Copertina A', price: '4,90' }, { cookie })
+    expect(added.headers.get('location')).toBe(`/serie/${id}/numeri/481?msg=version_added`)
+    await post(`/serie/${id}/numeri/481/versioni`, { label: 'Copertina C' }, { cookie })
+    const body = await (await get(`/serie/${id}/numeri/481`, { cookie })).text()
+    expect(body).toContain('Copertina A')
+    expect(body).toContain('Copertina C')
+    expect(body).toContain('Altra versione')
+  })
+
+  it('deletes a series only with its exact name', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { name: 'Dylan Dog' }, userId)
+    expect((await post(`/serie/${id}/elimina`, { confirmName: 'Dylan' }, { cookie })).headers.get('location')).toBe(`/serie/${id}/modifica?msg=confirm_name`)
+    expect((await post(`/serie/${id}/elimina`, { confirmName: 'dylan dog' }, { cookie })).headers.get('location')).toBe('/collezione?msg=deleted')
+  })
+
+  it.each(['/serie/abc', '/serie/999', '/serie/1/numeri/x', '/serie/1/numeri/1-BIS', '/edicola/999'])('answers 404 to %s', async (path) => {
+    const { id: userId, cookie } = await signIn()
+    await addSeries(db, {}, userId)
+    expect((await get(path, { cookie })).status).toBe(404)
+  })
+
+  it('never shows or changes the series of another user', async () => {
+    const other = await addUser(db, 'other@example.com')
+    const theirs = await addSeries(db, { name: 'Loro' }, other)
+    const { cookie } = await signIn()
+    expect((await get(`/serie/${theirs}`, { cookie })).status).toBe(404)
+    expect((await get(`/edicola/${theirs}`, { cookie })).status).toBe(404)
+    expect((await post(`/serie/${theirs}/numeri/1/versioni`, {}, { cookie })).status).toBe(404)
+    expect((await post(`/serie/${theirs}/elimina`, { confirmName: 'Loro' }, { cookie })).status).toBe(404)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM issue_version').first<{ n: number }>()).toEqual({ n: 0 })
+    expect(await (await get('/collezione', { cookie })).text()).not.toContain('Loro')
+  })
+
+  it('refuses a form posted from another site (CSRF)', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    expect((await post(`/serie/${id}/elimina`, { confirmName: 'Dylan Dog' }, { cookie, origin: 'https://evil.example' })).status).toBe(403)
+  })
+})
+
+describe('newsstand', () => {
+  it('answers got it or missing and marks a purchase with today', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { lastReleasedNumber: 484 }, userId)
+    await addSeries(db, { name: 'Old Boy' }, userId)
+    expect(await (await get(`/edicola/${id}?n=481`, { cookie })).text()).toContain('answer answer-missing')
+
+    const bought = await post(`/serie/${id}/numeri/481/versioni`, { from: 'edicola' }, { cookie })
+    expect(bought.headers.get('location')).toBe(`/edicola/${id}?n=481&msg=version_added`)
+    const body = await (await get(`/edicola/${id}?n=481`, { cookie })).text()
+    expect(body).toContain('answer answer-owned')
+    expect(body).toContain('Altra versione')
+    const version = await db.prepare('SELECT purchased_on FROM issue_version').first<{ purchased_on: string }>()
+    expect(version?.purchased_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('goes straight to the keypad with a single followed series', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    expect((await get('/edicola', { cookie })).headers.get('location')).toBe(`/edicola/${id}`)
+  })
+})
+
+describe('account', () => {
+  it('downloads a CSV with one row per version and neutralised formulas', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { name: '=HYPERLINK("x")', lastReleasedNumber: 2 }, userId)
+    await post(`/serie/${id}/numeri/1/versioni`, { label: 'A' }, { cookie })
+    await post(`/serie/${id}/numeri/1/versioni`, { label: 'B' }, { cookie })
+    const response = await get('/account/esporta.csv', { cookie })
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment; filename="celomanca-\d{4}-\d{2}-\d{2}\.csv"$/)
+    const lines = (await response.text()).replace(/^﻿/, '').trim().split('\r\n')
+    expect(lines).toHaveLength(4)
+    expect(lines[0]).toContain('"Serie";"Editore";"Numero"')
+    expect(lines[1]).toContain(`"'=HYPERLINK(""x"")"`)
+    expect(lines[1]).toContain('"A"')
+    expect(lines[3]).toContain('"Manca"')
+  })
+
+  it('downloads a JSON backup with only my series', async () => {
+    const other = await addUser(db, 'other@example.com')
+    await addSeries(db, { name: 'Loro' }, other)
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    await post(`/serie/${id}/numeri/7/versioni`, { price: '3,50' }, { cookie })
+    const data = (await (await get('/account/esporta.json', { cookie })).json()) as { format: string; series: { name: string; issues: { versions: { priceCents: number }[] }[] }[] }
+    expect(data.format).toBe('celomanca-export')
+    expect(data.series.map((series) => series.name)).toEqual(['Dylan Dog'])
+    expect(data.series[0]?.issues[0]?.versions[0]?.priceCents).toBe(350)
+  })
+
+  it('changes the password only with the current one', async () => {
+    const { cookie } = await signIn()
+    expect((await post('/account/password', { current: 'sbagliata', password: 'nuova password lunga' }, { cookie })).headers.get('location')).toBe(
+      '/account?msg=wrong_password',
+    )
+    const changed = await post('/account/password', { current: PASSWORD, password: 'nuova password lunga' }, { cookie })
+    expect(changed.headers.get('location')).toBe('/account?msg=password_changed')
+    // This device stays signed in with a new session; the old cookie no longer works.
+    expect((await get('/account', { cookie: sessionCookie(changed) })).status).toBe(200)
+    expect((await get('/account', { cookie })).status).toBe(303)
+  })
+
+  it('deletes the account only with password and confirmation', async () => {
+    const { id: userId, cookie } = await signIn()
+    await addSeries(db, {}, userId)
+    expect((await post('/account/elimina', { password: PASSWORD }, { cookie })).headers.get('location')).toBe('/account?msg=invalid')
+    expect((await post('/account/elimina', { password: 'sbagliata', confirm: '1' }, { cookie })).headers.get('location')).toBe('/account?msg=wrong_password')
+    expect((await post('/account/elimina', { password: PASSWORD, confirm: '1' }, { cookie })).headers.get('location')).toBe('/?msg=account_deleted')
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM series').first<{ n: number }>()).toEqual({ n: 0 })
+    expect((await get('/collezione', { cookie })).status).toBe(303)
+  })
+})

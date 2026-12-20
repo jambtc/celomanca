@@ -1,0 +1,107 @@
+import type { T } from '../i18n'
+import { formatDate, formatPrice } from '../lib/format'
+import { formatKey, urlKey, type IssueKey } from '../lib/numbers'
+import type { EntryState, IssueRow, SeriesRow } from '../services/collection'
+import type { VersionRow } from '../services/issues'
+import { AppLayout, type Notice } from './Layout'
+import { stateLabel } from './labels'
+
+type Props = {
+  t: T
+  notice: Notice | null
+  series: SeriesRow
+  issueKey: IssueKey
+  issue: IssueRow | null
+  state: EntryState
+  versions: VersionRow[]
+}
+
+export function IssuePage({ t, notice, series, issueKey, issue, state, versions }: Props) {
+  const base = `/serie/${series.id}/numeri/${urlKey(issueKey)}`
+  return (
+    <AppLayout
+      title={t('{series} no. {number}', { series: series.name, number: formatKey(issueKey) })}
+      t={t}
+      tab="collection"
+      notice={notice}
+      back={{ href: `/serie/${series.id}`, label: series.name }}
+    >
+      <div class={`answer answer-${state}`}>
+        <span class="answer-word">{stateLabel(t, state)}</span>
+        {issue?.title && <p class="answer-meta">{issue.title}</p>}
+      </div>
+
+      <section class="section" aria-labelledby="versions-title">
+        <h2 id="versions-title">{t('My versions')}</h2>
+        {versions.length === 0 ? (
+          <p class="handnote">{t('No version yet: when you buy it, write it here.')}</p>
+        ) : (
+          <ul class="versions">
+            {versions.map((version, index) => (
+              <li>
+                <div>
+                  <strong>{version.label ?? t('Version {n}', { n: index + 1 })}</strong>
+                  <div class="hint">
+                    {[version.purchased_on ? formatDate(version.purchased_on) : null, version.price_cents !== null ? formatPrice(version.price_cents) : null].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+                <form method="post" action={`${base}/versioni/${version.id}/elimina`}>
+                  <button type="submit" class="btn btn-quiet" aria-label={t('Delete version')}>
+                    <i class="ti ti-trash" aria-hidden="true"></i>
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section class="section" aria-labelledby="add-title">
+        <h2 id="add-title">{versions.length === 0 ? t('Got it') : t('Another version')}</h2>
+        <form class="form" method="post" action={`${base}/versioni`}>
+          <div class="field">
+            <label for="label">{t('Cover')}</label>
+            <input class="input" id="label" name="label" maxlength={60} placeholder={t('e.g. variant cover')} />
+          </div>
+          <div class="field">
+            <label for="purchasedOn">{t('Purchase date')}</label>
+            <input class="input" id="purchasedOn" name="purchasedOn" type="date" />
+          </div>
+          <div class="field">
+            <label for="price">{t('Price')}</label>
+            <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} placeholder="4,90" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">
+            {versions.length === 0 ? t('Got it') : t('Another version')}
+          </button>
+        </form>
+      </section>
+
+      <section class="section" aria-labelledby="details-title">
+        <h2 id="details-title">{t('Details')}</h2>
+        <form class="form" method="post" action={base}>
+          <div class="field">
+            <label for="title">{t('Title')}</label>
+            <input class="input" id="title" name="title" maxlength={200} value={issue?.title ?? ''} />
+          </div>
+          <label class="check">
+            <input type="checkbox" name="skipped" value="1" checked={state === 'skipped'} disabled={state === 'owned'} />
+            <span>{t('Not interested: never list it as missing')}</span>
+          </label>
+          <button type="submit" class="btn btn-block">
+            {t('Save')}
+          </button>
+        </form>
+      </section>
+
+      {issue && versions.length === 0 && (
+        <form class="section" method="post" action={`${base}/elimina`}>
+          <button type="submit" class="btn btn-quiet btn-block">
+            <i class="ti ti-eraser" aria-hidden="true"></i>
+            {t('Remove this issue from the list')}
+          </button>
+        </form>
+      )}
+    </AppLayout>
+  )
+}

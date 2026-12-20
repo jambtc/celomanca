@@ -1,0 +1,27 @@
+{
+  "name": "celomanca",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --minify --env production",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "db:migrate:local": "wrangler d1 migrations apply celomanca --local",
+    "db:migrate:production": "wrangler d1 migrations apply celomanca --env production --remote",
+    "typecheck": "tsc && tsc -p test",
+    "test": "vitest run",
+    "vendor:sync": "node scripts/vendor-sync.mjs",
+    "icons": "bash scripts/icons.sh"
+  },
+  "dependencies": {
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tabler/icons-webfont": "^3.54.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.1"
+  }
+}

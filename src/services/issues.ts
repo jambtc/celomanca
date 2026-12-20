@@ -1,0 +1,174 @@
+import { nowSeconds } from '../lib/db'
+import type { IssueKey } from '../lib/numbers'
+import type { BulkAction, VersionInput } from '../validation'
+import type { IssueRow } from './collection'
+
+export const MAX_VERSIONS_PER_ISSUE = 20
+
+export type VersionRow = {
+  id: number
+  issue_id: number
+  label: string | null
+  purchased_on: string | null
+  price_cents: number | null
+  created_at: number
+}
+
+export type Purchase = { purchasedOn?: string; price?: number }
+
+// Keys travel as one JSON array bound to a single parameter: a few statements whatever the
+// list size (D1 counts queries per invocation), and no SQL built from input.
+const KEYS = `json_each(?) AS j`
+const KEY_NUMBER = `json_extract(j.value, '$.n')`
+const KEY_SUFFIX = `json_extract(j.value, '$.s')`
+const HAS_VERSION = `EXISTS (SELECT 1 FROM issue_version v WHERE v.issue_id = issue.id)`
+
+function keysJson(keys: IssueKey[]): string {
+  return JSON.stringify(keys.map((key) => ({ n: key.number, s: key.suffix })))
+}
+
+/** Buying or listing a regular number proves it is out: move "last released" forward. */
+function bumpLastReleased(db: D1Database, seriesId: number, keys: IssueKey[], now: number): D1PreparedStatement | null {
+  const regular = keys.filter((key) => key.suffix === '').map((key) => key.number)
+  if (regular.length === 0) return null
+  return db
+    .prepare(
+      `UPDATE series SET last_released_number = MAX(COALESCE(last_released_number, 0), ?), updated_at = ?
+       WHERE id = ? AND COALESCE(last_released_number, -1) < ? AND ? >= start_number`,
+    )
+    .bind(Math.max(...regular), now, seriesId, Math.max(...regular), Math.max(...regular))
+}
+
+export type BulkResult = { changed: number; unchanged: number }
+
+/**
+ * owned: one version for each issue that has none (the issues I already own stay as they are).
+ * missing: tracked and listed as missing, "not interested" removed; owned issues keep their versions.
+ * skipped: "not interested", only for issues I do not own.
+ */
+export async function applyBulk(db: D1Database, seriesId: number, keys: IssueKey[], action: BulkAction, purchase: Purchase = {}): Promise<BulkResult> {
+  const now = nowSeconds()
+  const json = keysJson(keys)
+  const skipped = action === 'skipped' ? 1 : 0
+  const upsert = db
+    .prepare(
+      `INSERT INTO issue (series_id, number, suffix, skipped, created_at, updated_at)
+       SELECT ?, ${KEY_NUMBER}, ${KEY_SUFFIX}, ?, ?, ? FROM ${KEYS} WHERE true
+       ON CONFLICT (series_id, number, suffix) DO UPDATE SET skipped = excluded.skipped, updated_at = excluded.updated_at
+       WHERE NOT (excluded.skipped = 1 AND ${HAS_VERSION}) AND issue.skipped <> excluded.skipped`,
+    )
+    .bind(seriesId, skipped, now, now, json)
+
+  const statements: D1PreparedStatement[] = [upsert]
+  if (action === 'owned') {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO issue_version (issue_id, label, purchased_on, price_cents, created_at)
+           SELECT i.id, NULL, ?, ?, ? FROM issue i JOIN ${KEYS}
+             ON i.series_id = ? AND i.number = ${KEY_NUMBER} AND i.suffix = ${KEY_SUFFIX}
+           WHERE NOT EXISTS (SELECT 1 FROM issue_version v WHERE v.issue_id = i.id)`,
+        )
+        .bind(purchase.purchasedOn ?? null, purchase.price ?? null, now, json, seriesId),
+    )
+  }
+  if (action !== 'skipped') {
+    const bump = bumpLastReleased(db, seriesId, keys, now)
+    if (bump) statements.push(bump)
+  }
+
+  const results = (await db.batch(statements)) as D1Result[]
+  const changed = Number((action === 'owned' ? results[1] : results[0])?.meta.changes ?? 0)
+  return { changed, unchanged: keys.length - changed }
+}
+
+const ISSUE_SELECT = `SELECT i.id, i.series_id, i.number, i.suffix, i.title, i.skipped,
+  (SELECT COUNT(*) FROM issue_version v WHERE v.issue_id = i.id) AS versions
+  FROM issue i WHERE i.series_id = ? AND i.number = ? AND i.suffix = ?`
+
+/** The issue (null if it has no row yet) and its versions, always scoped to the series. */
+export async function getIssue(db: D1Database, seriesId: number, key: IssueKey): Promise<{ issue: IssueRow | null; versions: VersionRow[] }> {
+  const issue = await db.prepare(ISSUE_SELECT).bind(seriesId, key.number, key.suffix).first<IssueRow>()
+  if (!issue) return { issue: null, versions: [] }
+  const { results } = await db.prepare('SELECT * FROM issue_version WHERE issue_id = ? ORDER BY id').bind(issue.id).all<VersionRow>()
+  return { issue, versions: results }
+}
+
+export async function addVersion(db: D1Database, seriesId: number, key: IssueKey, input: VersionInput): Promise<{ ok: boolean }> {
+  const now = nowSeconds()
+  const statements = [
+    db
+      .prepare(
+        `INSERT INTO issue (series_id, number, suffix, skipped, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)
+         ON CONFLICT (series_id, number, suffix) DO UPDATE SET skipped = 0, updated_at = excluded.updated_at`,
+      )
+      .bind(seriesId, key.number, key.suffix, now, now),
+    db
+      .prepare(
+        `INSERT INTO issue_version (issue_id, label, purchased_on, price_cents, created_at)
+         SELECT i.id, ?, ?, ?, ? FROM issue i WHERE i.series_id = ? AND i.number = ? AND i.suffix = ?
+           AND (SELECT COUNT(*) FROM issue_version v WHERE v.issue_id = i.id) < ?`,
+      )
+      .bind(input.label ?? null, input.purchasedOn ?? null, input.price ?? null, now, seriesId, key.number, key.suffix, MAX_VERSIONS_PER_ISSUE),
+  ]
+  const bump = bumpLastReleased(db, seriesId, [key], now)
+  if (bump) statements.push(bump)
+  const results = (await db.batch(statements)) as D1Result[]
+  return { ok: Number(results[1]?.meta.changes ?? 0) === 1 }
+}
+
+/** Deletes a version only if it belongs to this issue of this series. */
+export async function deleteVersion(db: D1Database, seriesId: number, key: IssueKey, versionId: number): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `DELETE FROM issue_version WHERE id = ?
+         AND issue_id = (SELECT id FROM issue WHERE series_id = ? AND number = ? AND suffix = ?)`,
+    )
+    .bind(versionId, seriesId, key.number, key.suffix)
+    .run()
+  return Number(result.meta.changes ?? 0) === 1
+}
+
+/** Title and "not interested". An owned issue is never "not interested". */
+export async function updateIssue(db: D1Database, seriesId: number, key: IssueKey, input: { title?: string; skipped: boolean }): Promise<void> {
+  const now = nowSeconds()
+  await db
+    .prepare(
+      `INSERT INTO issue (series_id, number, suffix, title, skipped, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (series_id, number, suffix) DO UPDATE SET title = excluded.title,
+         skipped = CASE WHEN ${HAS_VERSION} THEN 0 ELSE excluded.skipped END, updated_at = excluded.updated_at`,
+    )
+    .bind(seriesId, key.number, key.suffix, input.title ?? null, input.skipped ? 1 : 0, now, now)
+    .run()
+}
+
+/** Removes an issue added by mistake. Refused while it has versions. */
+export async function deleteIssue(db: D1Database, seriesId: number, key: IssueKey): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `DELETE FROM issue WHERE series_id = ? AND number = ? AND suffix = ?
+         AND NOT EXISTS (SELECT 1 FROM issue_version v WHERE v.issue_id = issue.id)`,
+    )
+    .bind(seriesId, key.number, key.suffix)
+    .run()
+  return Number(result.meta.changes ?? 0) === 1
+}
+
+export async function listSeriesVersions(db: D1Database, seriesId: number): Promise<VersionRow[]> {
+  const { results } = await db
+    .prepare('SELECT v.* FROM issue_version v JOIN issue i ON i.id = v.issue_id WHERE i.series_id = ? ORDER BY v.issue_id, v.id')
+    .bind(seriesId)
+    .all<VersionRow>()
+  return results
+}
+
+export async function listAllVersions(db: D1Database, userId: number): Promise<VersionRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT v.* FROM issue_version v JOIN issue i ON i.id = v.issue_id JOIN series s ON s.id = i.series_id
+        WHERE s.user_id = ? ORDER BY v.issue_id, v.id`,
+    )
+    .bind(userId)
+    .all<VersionRow>()
+  return results
+}
