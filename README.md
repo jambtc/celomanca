@@ -10,6 +10,9 @@ I fumetti da edicola: ce l'ho o mi manca. PWA su Cloudflare Workers + D1, un acc
 - Email (conferma dell'indirizzo, recupero password) tramite l'API di [Brevo](https://www.brevo.com).
 - Account con email e password: PBKDF2-SHA256, sessioni in cookie `__Host-` salvate come hash,
   conferma dell'email e recupero password con link monouso, rate limiting di Cloudflare.
+- Foto delle copertine: ritaglio a quattro angoli, raddrizzamento e riduzione nel browser
+  (`public/js/photo.js`, `public/js/photo-core.js`); arrivano solo copertina (1600 px) e miniatura
+  (320 px) in WebP o JPEG, salvate in un bucket R2 privato e lette solo attraverso il Worker.
 - Uso senza rete: service worker (`public/sw.js`) e copia delle serie seguite nel `localStorage`.
   Gli acquisti fatti offline restano in coda sul telefono e partono al ritorno della rete;
   ognuno ha un identificativo, così un invio ripetuto non crea doppioni.
@@ -62,6 +65,7 @@ Senza chiave Brevo e mittente, registrazione e recupero password rispondono "ema
 La configurazione di produzione è `env.production` in `wrangler.jsonc` (dominio `celomanca.jamprojects.it`).
 
 ```bash
+npx wrangler r2 bucket create celomanca-covers --jurisdiction eu   # una volta sola
 npm run db:migrate:production
 npx wrangler secret put BREVO_API_KEY --env production
 npm run deploy

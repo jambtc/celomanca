@@ -25,6 +25,8 @@ const NOTICES: Record<string, Notice['kind']> = {
   version_added: 'success',
   version_deleted: 'success',
   issue_deleted: 'success',
+  photo_saved: 'success',
+  photo_deleted: 'success',
   welcome: 'success',
   password_reset: 'success',
   password_changed: 'success',
@@ -56,6 +58,8 @@ export function noticeText(t: T, code: string, changed = 0, unchanged = 0): stri
     version_added: t('Written down: you have it.'),
     version_deleted: t('Version deleted.'),
     issue_deleted: t('Issue removed.'),
+    photo_saved: t('Photo saved.'),
+    photo_deleted: t('Photo deleted.'),
     welcome: t('Email confirmed. Welcome to your notebook.'),
     password_reset: t('New password saved: sign in with it.'),
     password_changed: t('Password changed.'),
@@ -94,7 +98,7 @@ export function redirectWith(c: Context<AppEnv>, path: string, code: string, ext
   return c.redirect(`${path}?${params.toString()}`, 303)
 }
 
-/** Form body as plain strings; uploaded files are dropped (no upload in these forms). */
+/** Form body as plain strings; uploaded files are dropped (only the photo route reads files). */
 export async function formFields(c: Context<AppEnv>): Promise<Record<string, string>> {
   const body = await c.req.parseBody()
   const fields: Record<string, string> = {}

@@ -5,6 +5,8 @@
 
 const DATA = 'celomanca:newsstand:v1'
 const QUEUE = 'celomanca:queue:v1'
+// Same name as in sw.js.
+const COVERS = 'celomanca-covers'
 const signedIn = () => document.body?.dataset.signedIn === '1'
 
 function read(name) {
@@ -105,7 +107,28 @@ export async function refresh() {
   const old = loadData()
   if (old && old.user !== data.user) write(QUEUE, [])
   write(DATA, data)
+  keepCovers(data).catch(() => {})
   return data
+}
+
+/**
+ * Keeps on the phone the thumbnails of the covers in the copy, for the offline answer, and removes
+ * those no longer in it (deleted or replaced photos). Stops at the first network failure.
+ */
+async function keepCovers(data) {
+  if (!('caches' in window)) return
+  const wanted = new Set()
+  for (const series of data.series) {
+    for (const entry of Object.values(series.entries)) for (const src of entry.p || []) wanted.add(new URL(src, window.location.origin).href)
+  }
+  const cache = await caches.open(COVERS)
+  for (const request of await cache.keys()) if (!wanted.has(request.url)) await cache.delete(request)
+  for (const url of wanted) {
+    if (await cache.match(url)) continue
+    const response = await fetch(url, { credentials: 'same-origin' })
+    if (!response.ok) break
+    await cache.put(url, response)
+  }
 }
 
 async function onSignedInPage() {

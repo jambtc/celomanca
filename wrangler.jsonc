@@ -21,6 +21,9 @@
     }
   ],
 
+  // Cover photos (private bucket, read only through the Worker). Locally wrangler keeps its own copy.
+  "r2_buckets": [{ "binding": "COVERS", "bucket_name": "celomanca-covers" }],
+
   // Public values: privacy notice and email sender. The Brevo key is a secret, never here.
   "vars": {
     "PRIVACY_CONTROLLER": "Sergio Casizzone",
@@ -60,6 +63,8 @@
           "migrations_dir": "migrations"
         }
       ],
+      // Stored in the EU jurisdiction.
+      "r2_buckets": [{ "binding": "COVERS", "bucket_name": "celomanca-covers", "jurisdiction": "eu" }],
       "vars": {
         "PRIVACY_CONTROLLER": "Sergio Casizzone",
         "PRIVACY_CONTACT": "privacy@jamprojects.it",

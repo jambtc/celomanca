@@ -8,12 +8,12 @@ const series = {
   last: 484 as number | null,
   entries: {
     '480': { s: 'o', v: [] },
-    '481': { s: 'o', v: ['Copertina A'] },
+    '481': { s: 'o', v: ['Copertina A'], p: ['/foto/3/thumb?v=1'] },
     '482': { s: 'm', v: [] },
     '483': { s: 'k', v: [] },
     '484': { s: 'm', v: [] },
     '418-bis': { s: 'm', v: [] },
-  } as Record<string, { s: string; v: string[]; q?: number }>,
+  } as Record<string, { s: string; v: string[]; p?: string[]; q?: number }>,
 }
 const queued = (key: string, seriesId = 7) => ({ ref: 'r', user: 1, series: seriesId, key, on: '2026-12-20' })
 
@@ -44,11 +44,20 @@ describe('offline answer', () => {
   })
 })
 
+describe('cover thumbnails offline', () => {
+  it('answers with the thumbnails of my covers, and keeps them for a second copy bought offline', () => {
+    expect(resolve(series, { number: 481, suffix: '' }).photos).toEqual(['/foto/3/thumb?v=1'])
+    expect(resolve(series, { number: 482, suffix: '' }).photos).toEqual([])
+    expect(resolve(series, { number: 999, suffix: '' }).photos).toEqual([])
+    expect(withQueued(series, [queued('481')]).entries['481']).toEqual({ s: 'o', v: ['Copertina A'], p: ['/foto/3/thumb?v=1'], q: 1 })
+  })
+})
+
 describe('purchases waiting to be sent', () => {
   it('shows queued numbers as owned without touching the stored copy', () => {
     const view = withQueued(series, [queued('482'), queued('481'), queued('418-bis'), queued('999', 8)])
     expect(view.entries['482']).toEqual({ s: 'o', v: [], q: 1 })
-    expect(view.entries['481']).toEqual({ s: 'o', v: ['Copertina A'], q: 1 })
+    expect(view.entries['481']).toEqual({ s: 'o', v: ['Copertina A'], p: ['/foto/3/thumb?v=1'], q: 1 })
     expect(view.entries['418-bis']).toEqual({ s: 'o', v: [], q: 1 })
     expect(series.entries['482']).toEqual({ s: 'm', v: [] })
     expect(latestMissing(view, 6).shown).toEqual([{ number: 484, suffix: '' }])

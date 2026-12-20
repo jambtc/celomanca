@@ -3,11 +3,13 @@ import { createApp } from '../src/index'
 import { getSeries } from '../src/services/series'
 import { createTestD1 } from './helpers/d1'
 import { addSeries, addUser } from './helpers/fixtures'
+import { createTestR2, type TestR2 } from './helpers/r2'
 
 const LOCAL = 'https://celomanca.test'
 const PASSWORD = 'una password lunga'
 let db: D1Database
 let env: Record<string, unknown>
+let covers: TestR2
 const app = createApp()
 
 type Options = { cookie?: string; origin?: string }
@@ -45,7 +47,8 @@ function mailedLinks(log: { mock: { calls: unknown[][] } }): string[] {
 
 beforeEach(() => {
   db = createTestD1()
-  env = { DB: db, EMAIL_DEV_LOG: '1' }
+  covers = createTestR2()
+  env = { DB: db, COVERS: covers, EMAIL_DEV_LOG: '1' }
 })
 
 describe('public pages', () => {
@@ -455,6 +458,103 @@ describe('newsstand offline', () => {
     const deleted = await post('/account/elimina', { password: PASSWORD, confirm: '1' }, { cookie: again.cookie })
     expect(deleted.headers.get('location')).toBe('/?msg=account_deleted')
     expect(deleted.headers.get('clear-site-data')).toBe('"cache", "storage"')
+  })
+})
+
+describe('cover photos', () => {
+  const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3, 4])
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+
+  const upload = (path: string, files: Record<string, Uint8Array>, { cookie, origin = LOCAL }: Options = {}) => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries(files)) form.append(name, new File([value], `${name}.webp`))
+    return app.request(`${LOCAL}${path}`, { method: 'POST', body: form, headers: { Origin: origin, Accept: 'application/json', ...(cookie ? { Cookie: cookie } : {}) } }, env)
+  }
+
+  async function withVersion(email?: string) {
+    const { id: userId, cookie } = await signIn(email)
+    const id = await addSeries(db, {}, userId)
+    await post(`/serie/${id}/numeri/481/versioni`, { label: 'Copertina A' }, { cookie })
+    const version = await db.prepare('SELECT v.id FROM issue_version v JOIN issue i ON i.id = v.issue_id WHERE i.series_id = ? ORDER BY v.id DESC').bind(id).first<{ id: number }>()
+    return { userId, cookie, id, versionId: version!.id, photo: `/serie/${id}/numeri/481/versioni/${version!.id}/foto` }
+  }
+
+  it('stores the cover and its thumbnail, and shows them only to their owner', async () => {
+    const { userId, cookie, id, versionId, photo } = await withVersion()
+    const page = await (await get(photo, { cookie })).text()
+    expect(page).toContain('Scatta la foto')
+    expect(page).toContain('/js/photo.js')
+
+    const saved = await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie })
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toEqual({ ok: true, redirect: `/serie/${id}/numeri/481?msg=photo_saved` })
+    expect(covers.keys()).toEqual([`u/${userId}/v${versionId}-cover`, `u/${userId}/v${versionId}-thumb`])
+
+    expect(await (await get(`/serie/${id}/numeri/481`, { cookie })).text()).toMatch(new RegExp(`/foto/${versionId}/thumb\\?v=\\d+`))
+    const image = await get(`/foto/${versionId}/cover`, { cookie })
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toBe('image/webp')
+    expect(image.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(WEBP)
+
+    // The newsstand answer and the offline copy carry the thumbnail.
+    expect(await (await get(`/edicola/${id}?n=481`, { cookie })).text()).toContain('class="answer-covers"')
+    const data = (await (await app.request(`${LOCAL}/edicola/dati`, { headers: { Accept: 'application/json', Cookie: cookie } }, env)).json()) as {
+      series: { entries: Record<string, { p?: string[] }> }[]
+    }
+    expect(data.series[0]!.entries['481']!.p).toHaveLength(1)
+
+    const stranger = await signIn('stranger@example.com')
+    expect((await get(`/foto/${versionId}/cover`, { cookie: stranger.cookie })).status).toBe(404)
+    expect((await get(photo, { cookie: stranger.cookie })).status).toBe(404)
+    expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie: stranger.cookie })).status).toBe(404)
+    expect((await get(`/foto/${versionId}/cover`)).status).toBe(303)
+    expect((await get(`/foto/${versionId}/original`, { cookie })).status).toBe(404)
+  })
+
+  it('refuses anything that is not a reduced cover', async () => {
+    const { cookie, photo } = await withVersion()
+    const big = new Uint8Array(900_001)
+    big.set(WEBP)
+    expect((await upload(photo, { cover: JPEG, thumb: WEBP }, { cookie })).status).toBe(415)
+    expect((await upload(photo, { cover: new TextEncoder().encode('<svg onload=alert(1)>'), thumb: WEBP }, { cookie })).status).toBe(415)
+    expect((await upload(photo, { cover: WEBP }, { cookie })).status).toBe(400)
+    expect((await upload(photo, { cover: big, thumb: WEBP }, { cookie })).status).toBe(413)
+    expect((await upload(photo, { cover: WEBP, thumb: new Uint8Array(0) }, { cookie })).status).toBe(413)
+    expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie, origin: 'https://evil.example' })).status).toBe(403)
+    expect(covers.keys()).toEqual([])
+    expect((await upload(photo, { cover: JPEG, thumb: JPEG }, { cookie })).status).toBe(200)
+  })
+
+  it('removes the images with the photo, the version, the series and the account', async () => {
+    const { userId, cookie, id, versionId, photo } = await withVersion()
+    await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie })
+    const removed = await post(`${photo}/elimina`, {}, { cookie })
+    expect(removed.headers.get('location')).toBe(`/serie/${id}/numeri/481?msg=photo_deleted`)
+    expect(covers.keys()).toEqual([])
+    expect((await get(`/foto/${versionId}/thumb`, { cookie })).status).toBe(404)
+
+    await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie })
+    await post(`/serie/${id}/numeri/481/versioni/${versionId}/elimina`, {}, { cookie })
+    expect(covers.keys()).toEqual([])
+
+    await post(`/serie/${id}/numeri/481/versioni`, {}, { cookie })
+    const second = await db.prepare('SELECT id FROM issue_version ORDER BY id DESC').first<{ id: number }>()
+    await upload(`/serie/${id}/numeri/481/versioni/${second!.id}/foto`, { cover: WEBP, thumb: WEBP }, { cookie })
+    expect(covers.keys()).toHaveLength(2)
+    await post(`/serie/${id}/elimina`, { confirmName: 'Dylan Dog' }, { cookie })
+    expect(covers.keys()).toEqual([])
+
+    const other = await addSeries(db, { name: 'Old Boy' }, userId)
+    await post(`/serie/${other}/numeri/1/versioni`, {}, { cookie })
+    const third = await db.prepare('SELECT id FROM issue_version ORDER BY id DESC').first<{ id: number }>()
+    await upload(`/serie/${other}/numeri/1/versioni/${third!.id}/foto`, { cover: WEBP, thumb: WEBP }, { cookie })
+    // Someone else's images stay where they are.
+    const stranger = await withVersion('stranger@example.com')
+    await upload(stranger.photo, { cover: WEBP, thumb: WEBP }, { cookie: stranger.cookie })
+    await post('/account/elimina', { password: PASSWORD, confirm: '1' }, { cookie })
+    expect(covers.keys().every((key) => key.startsWith(`u/${stranger.userId}/`))).toBe(true)
+    expect(covers.keys()).toHaveLength(2)
   })
 })
 

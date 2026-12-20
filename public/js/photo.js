@@ -1,0 +1,256 @@
+// Photo of a cover, all on the phone: open the photo (turned the right way up), drag the four
+// corners onto the edges, straighten, reduce to cover and thumbnail, send only those two.
+// Re-encoding drops the EXIF data (position included); the original never leaves the phone.
+
+import { el } from './core.js'
+import { coverSize, fitLongSide, startCorners, straighten } from './photo-core.js'
+
+const data = JSON.parse(document.getElementById('photo-data').textContent)
+const text = data.text
+const $ = (id) => document.getElementById(id)
+const pick = $('photo-pick')
+const edit = $('photo-edit')
+const stage = $('photo-stage')
+const status = $('photo-status')
+const current = $('photo-current')
+const saveButton = $('photo-save')
+
+// The photo is kept at most this large while editing: enough detail, bounded memory.
+const WORK_SIDE = 2400
+const SVG = 'http://www.w3.org/2000/svg'
+
+let work = null
+let corners = []
+let handles = []
+let shapes = []
+let busy = false
+
+function say(message, error = false) {
+  status.textContent = message
+  status.classList.toggle('photo-status-error', error)
+}
+
+function canvasOf(width, height) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return canvas
+}
+
+function draw(target, source) {
+  const context = target.getContext('2d')
+  context.imageSmoothingEnabled = true
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(source, 0, 0, target.width, target.height)
+  return target
+}
+
+/** The picked file as a bitmap turned the right way up (EXIF orientation applied). */
+async function bitmapOf(file) {
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'from-image' })
+  } catch {
+    return createImageBitmap(file)
+  }
+}
+
+async function open(file) {
+  if (!file || busy) return
+  say(text.reading)
+  let bitmap
+  try {
+    bitmap = await bitmapOf(file)
+  } catch {
+    say(text.unreadable, true)
+    return
+  }
+  const size = fitLongSide(bitmap.width, bitmap.height, WORK_SIDE)
+  work = draw(canvasOf(size.width, size.height), bitmap)
+  bitmap.close?.()
+  corners = startCorners(work.width, work.height)
+  say('')
+  showEditor()
+}
+
+function showEditor() {
+  work.className = 'photo-canvas'
+  work.setAttribute('aria-hidden', 'true')
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('class', 'photo-frame')
+  svg.setAttribute('viewBox', `0 0 ${work.width} ${work.height}`)
+  svg.setAttribute('preserveAspectRatio', 'none')
+  svg.setAttribute('aria-hidden', 'true')
+  shapes = ['photo-frame-under', 'photo-frame-line'].map((name) => {
+    const shape = document.createElementNS(SVG, 'polygon')
+    shape.setAttribute('class', name)
+    shape.setAttribute('vector-effect', 'non-scaling-stroke')
+    svg.append(shape)
+    return shape
+  })
+  handles = corners.map((_, index) => {
+    const handle = el('button', 'corner')
+    handle.type = 'button'
+    handle.setAttribute('aria-label', text.corners[index])
+    bindHandle(handle, index)
+    return handle
+  })
+  stage.replaceChildren(work, svg, ...handles)
+  layout()
+  pick.hidden = true
+  if (current) current.hidden = true
+  edit.hidden = false
+  edit.scrollIntoView({ block: 'start' })
+}
+
+function layout() {
+  const points = corners.map((point) => `${point.x},${point.y}`).join(' ')
+  for (const shape of shapes) shape.setAttribute('points', points)
+  corners.forEach((point, index) => {
+    handles[index].style.left = `${(point.x / work.width) * 100}%`
+    handles[index].style.top = `${(point.y / work.height) * 100}%`
+  })
+}
+
+const clamp = (value, max) => Math.min(Math.max(value, 0), max)
+
+function bindHandle(handle, index) {
+  handle.addEventListener('pointerdown', (event) => {
+    handle.setPointerCapture(event.pointerId)
+    event.preventDefault()
+  })
+  handle.addEventListener('pointermove', (event) => {
+    if (!handle.hasPointerCapture(event.pointerId)) return
+    const box = stage.getBoundingClientRect()
+    corners[index] = {
+      x: clamp(((event.clientX - box.left) / box.width) * work.width, work.width),
+      y: clamp(((event.clientY - box.top) / box.height) * work.height, work.height),
+    }
+    layout()
+  })
+  // Keyboard: arrows move the corner a little, with Shift a lot.
+  handle.addEventListener('keydown', (event) => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+    const move = moves[event.key]
+    if (!move) return
+    event.preventDefault()
+    const step = (event.shiftKey ? 0.05 : 0.01) * Math.max(work.width, work.height)
+    const point = corners[index]
+    corners[index] = { x: clamp(point.x + move[0] * step, work.width), y: clamp(point.y + move[1] * step, work.height) }
+    layout()
+  })
+}
+
+/** A quarter turn clockwise; the corners follow the photo and keep their place on screen. */
+function rotate() {
+  if (!work || busy) return
+  const turned = canvasOf(work.height, work.width)
+  const context = turned.getContext('2d')
+  context.translate(turned.width, 0)
+  context.rotate(Math.PI / 2)
+  context.drawImage(work, 0, 0)
+  const turn = (point) => ({ x: work.height - point.y, y: point.x })
+  const [tl, tr, br, bl] = corners
+  corners = [turn(bl), turn(tl), turn(tr), turn(br)]
+  work = turned
+  showEditor()
+}
+
+/** Halving steps, then the last step: a sharp thumbnail even from a large cover. */
+function reduce(source, side) {
+  const target = fitLongSide(source.width, source.height, side)
+  let step = source
+  while (step.width / 2 >= target.width && step.height / 2 >= target.height) {
+    step = draw(canvasOf(Math.round(step.width / 2), Math.round(step.height / 2)), step)
+  }
+  return draw(canvasOf(target.width, target.height), step)
+}
+
+const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality))
+
+/** WebP where the browser can write it, otherwise JPEG (some Safari versions). */
+async function pickType() {
+  const probe = await toBlob(canvasOf(2, 2), 'image/webp', 0.8)
+  return probe?.type === 'image/webp' ? 'image/webp' : 'image/jpeg'
+}
+
+/** The best quality that stays within the limit. */
+async function encode(canvas, type, maxBytes) {
+  for (const quality of [0.86, 0.78, 0.7, 0.6]) {
+    const blob = await toBlob(canvas, type, quality)
+    if (blob && blob.type === type && blob.size <= maxBytes) return blob
+  }
+  return null
+}
+
+function setBusy(value) {
+  busy = value
+  for (const button of edit.querySelectorAll('button')) button.disabled = value
+}
+
+async function save() {
+  if (!work || busy) return
+  setBusy(true)
+  say(text.preparing)
+  // Let the message appear before the heavy work starts.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  try {
+    const size = coverSize(corners)
+    const out = fitLongSide(size.width, size.height, data.sizes.cover)
+    const source = work.getContext('2d').getImageData(0, 0, work.width, work.height)
+    const pixels = straighten(source, corners, out.width, out.height)
+    if (!pixels) {
+      say(text.unreadable, true)
+      return
+    }
+    const cover = canvasOf(out.width, out.height)
+    cover.getContext('2d').putImageData(new ImageData(pixels, out.width, out.height), 0, 0)
+    const type = await pickType()
+    const [coverBlob, thumbBlob] = [await encode(cover, type, data.maxBytes.cover), await encode(reduce(cover, data.sizes.thumb), type, data.maxBytes.thumb)]
+    if (!coverBlob || !thumbBlob) {
+      say(text.tooBig, true)
+      return
+    }
+    say(text.sending)
+    const extension = type === 'image/webp' ? 'webp' : 'jpg'
+    const form = new FormData()
+    form.append('cover', coverBlob, `cover.${extension}`)
+    form.append('thumb', thumbBlob, `thumb.${extension}`)
+    const response = await fetch(data.action, { method: 'POST', body: form, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+    if (response.status === 401) {
+      say(text.signedOut, true)
+      return
+    }
+    const result = response.ok ? await response.json() : null
+    if (!result || typeof result.redirect !== 'string' || !result.redirect.startsWith('/')) {
+      say(text.failed, true)
+      return
+    }
+    window.location.assign(result.redirect)
+  } catch {
+    say(text.failed, true)
+  } finally {
+    setBusy(false)
+  }
+}
+
+function again() {
+  if (busy) return
+  work = null
+  stage.replaceChildren()
+  edit.hidden = true
+  pick.hidden = false
+  if (current) current.hidden = false
+  say('')
+}
+
+for (const id of ['photo-camera', 'photo-gallery']) {
+  const input = $(id)
+  input.addEventListener('change', () => {
+    const file = input.files?.[0]
+    input.value = ''
+    open(file)
+  })
+}
+$('photo-rotate').addEventListener('click', rotate)
+$('photo-again').addEventListener('click', again)
+saveButton.addEventListener('click', save)

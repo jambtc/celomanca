@@ -112,6 +112,13 @@ export function Answer({ t, answer, empty, actionBase, last }: AnswerProps & { l
             {t('No. {number}', { number: formatKey(answer.key) })}
             {answer.versions.length > 0 && ` · ${answer.versions.join(', ')}`}
           </p>
+          {answer.photos.length > 0 && (
+            <div class="answer-covers">
+              {answer.photos.map((src) => (
+                <img src={src} alt="" decoding="async" />
+              ))}
+            </div>
+          )}
           {noteText(t, answer, last) && <p class="answer-note">{noteText(t, answer, last)}</p>}
           {actionBase && answer.state !== 'skipped' && (
             <form method="post" action={`${actionBase}${urlKey(answer.key)}/versioni`}>

@@ -8,7 +8,20 @@ import { underLimit } from '../lib/rateLimit'
 import { CLEAR_SITE_DATA } from '../middleware/security'
 import { computeEntries, latestMissing, stateOf, summarize, type Entry, type SeriesRow } from '../services/collection'
 import { collectionCsv, collectionJson, loadCollection } from '../services/export'
-import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, listAllVersions, listSeriesVersions, suggestedPrice, updateIssue, type VersionRow } from '../services/issues'
+import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, getVersion, listAllVersions, listSeriesVersions, suggestedPrice, updateIssue, type VersionRow } from '../services/issues'
+import { imageType } from '../lib/image'
+import {
+  deletePhotoObjects,
+  deleteUserPhotos,
+  findOwnedVersion,
+  PHOTO_SIZES,
+  photoKey,
+  photoUrl,
+  removePhoto,
+  savePhoto,
+  seriesPhotoVersions,
+  type PhotoSize,
+} from '../services/photos'
 import { clientEntries, lookup, lookupData, parseLookup, type OfflineData } from '../services/lookup'
 import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
@@ -19,6 +32,7 @@ import { CollectionPage } from '../views/CollectionPage'
 import { EdicolaIndexPage, EdicolaSeriesPage } from '../views/EdicolaPages'
 import { keypadText } from '../views/HomePage'
 import { IssuePage } from '../views/IssuePage'
+import { PhotoPage } from '../views/PhotoPage'
 import { NotFoundPage } from '../views/NotFoundPage'
 import { SeriesFormPage } from '../views/SeriesFormPage'
 import { SeriesPage } from '../views/SeriesPage'
@@ -54,6 +68,15 @@ function labelsFor(versions: VersionRow[]): (entry: Entry) => string[] {
     if (labels.length > 0) return labels
     return own.length > 1 ? [t('{n} versions', { n: own.length })] : []
   }
+}
+
+/** Thumbnails of the covers I photographed, for the newsstand answer. */
+function photosFor(versions: VersionRow[]): (entry: Entry) => string[] {
+  const byIssue = Map.groupBy(
+    versions.filter((version) => version.photo_type !== null),
+    (version) => version.issue_id,
+  )
+  return (entry) => (entry.issue ? (byIssue.get(entry.issue.id) ?? []).map((version) => photoUrl(version, 'thumb')) : [])
 }
 
 /** A day in Italy as YYYY-MM-DD; today by default, the purchase date of an issue bought at the newsstand. */
@@ -92,6 +115,7 @@ collectionRoutes.get('/edicola/dati', async (c) => {
   const [series, issues, versions] = await Promise.all([listSeries(c.env.DB, user.id), listAllIssues(c.env.DB, user.id), listAllVersions(c.env.DB, user.id)])
   const issuesBySeries = Map.groupBy(issues, (issue) => issue.series_id)
   const labels = labelsFor(versions)
+  const photos = photosFor(versions)
   const data: OfflineData = {
     format: 1,
     user: user.id,
@@ -103,7 +127,7 @@ collectionRoutes.get('/edicola/dati', async (c) => {
         name: row.name,
         start: row.start_number,
         last: row.last_released_number,
-        entries: clientEntries(computeEntries(row, issuesBySeries.get(row.id) ?? []), labels),
+        entries: clientEntries(computeEntries(row, issuesBySeries.get(row.id) ?? []), labels, photos),
       })),
   }
   return c.json(data)
@@ -131,10 +155,11 @@ collectionRoutes.get('/edicola/:id', async (c) => {
   const others = all.filter((row) => row.followed && row.id !== series.id).length > 0
   const entries = computeEntries(series, issues)
   const labels = labelsFor(versions)
+  const photos = photosFor(versions)
   const value = (c.req.query('n') ?? '').slice(0, 16)
   const key = parseLookup(value)
-  const answer = key ? lookup(series, entries, key, labels) : null
-  const data = lookupData(series, entries, labels, `/serie/${series.id}/numeri/`, keypadText(t))
+  const answer = key ? lookup(series, entries, key, labels, photos) : null
+  const data = lookupData(series, entries, labels, `/serie/${series.id}/numeri/`, keypadText(t), photos)
   const missing = latestMissing(entries, MISSING_SHOWN)
   return renderPage(
     c,
@@ -200,6 +225,8 @@ collectionRoutes.post('/serie/:id/elimina', async (c) => {
   if (!parsed.success || parsed.data.confirmName.toLowerCase() !== series.name.toLowerCase()) {
     return redirectWith(c, `/serie/${series.id}/modifica`, 'confirm_name')
   }
+  // Images first: if removing them fails, the series is still there and the request can be repeated.
+  await deletePhotoObjects(c.env.COVERS, me(c).id, await seriesPhotoVersions(c.env.DB, series.id))
   await deleteSeries(c.env.DB, me(c).id, series.id)
   return redirectWith(c, '/collezione', 'deleted')
 })
@@ -275,9 +302,75 @@ collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/elimina', asyn
   const params = await issueParams(c)
   const versionId = idParam.safeParse(c.req.param('versionId'))
   if (!params || !versionId.success) return notFound(c)
-  const deleted = await deleteVersion(c.env.DB, params.series.id, params.key, versionId.data)
-  if (!deleted) return notFound(c)
+  const version = await getVersion(c.env.DB, params.series.id, params.key, versionId.data)
+  if (!version) return notFound(c)
+  if (version.photo_type !== null) await deletePhotoObjects(c.env.COVERS, me(c).id, [version.id])
+  await deleteVersion(c.env.DB, params.series.id, params.key, version.id)
   return redirectWith(c, `/serie/${params.series.id}/numeri/${urlKey(params.key)}`, 'version_deleted')
+})
+
+// Cover photos: cropped and reduced on the phone (public/js/photo.js), stored in R2.
+
+/** Series, issue and version from the URL, the version only through its own series and issue. */
+async function versionParams(c: Context<AppEnv>) {
+  const params = await issueParams(c)
+  const versionId = idParam.safeParse(c.req.param('versionId'))
+  if (!params || !versionId.success) return null
+  const { versions } = await getIssue(c.env.DB, params.series.id, params.key)
+  const index = versions.findIndex((version) => version.id === versionId.data)
+  if (index === -1) return null
+  return { ...params, version: versions[index]!, index, base: `/serie/${params.series.id}/numeri/${urlKey(params.key)}` }
+}
+
+collectionRoutes.get('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c) => {
+  const params = await versionParams(c)
+  if (!params) return notFound(c)
+  return renderPage(
+    c,
+    <PhotoPage t={t} notice={noticeFrom(c, t)} series={params.series} issueKey={params.key} version={params.version} index={params.index} base={params.base} />,
+  )
+})
+
+/** Multipart from the photo script: `cover` and `thumb`, same format, within the size limits. JSON answers. */
+collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c) => {
+  const params = await versionParams(c)
+  if (!params) return c.json({ error: 'not_found' }, 404)
+  // Refuse a body declared too large before reading it; each file is checked again below.
+  const declared = Number(c.req.header('content-length') ?? '0')
+  if (declared > PHOTO_SIZES.cover.maxBytes + PHOTO_SIZES.thumb.maxBytes + 16_384) return c.json({ error: 'too_large' }, 413)
+  const body = await c.req.parseBody()
+  const files = { cover: body.cover, thumb: body.thumb }
+  if (!(files.cover instanceof File) || !(files.thumb instanceof File)) return c.json({ error: 'invalid' }, 400)
+  for (const size of ['cover', 'thumb'] as const) {
+    const file = files[size] as File
+    if (file.size === 0 || file.size > PHOTO_SIZES[size].maxBytes) return c.json({ error: 'too_large' }, 413)
+  }
+  const bytes = { cover: await (files.cover as File).arrayBuffer(), thumb: await (files.thumb as File).arrayBuffer() }
+  const type = imageType(new Uint8Array(bytes.cover))
+  if (type === null || imageType(new Uint8Array(bytes.thumb)) !== type) return c.json({ error: 'type' }, 415)
+  await savePhoto(c.env.DB, c.env.COVERS, me(c).id, params.version.id, type, bytes)
+  return c.json({ ok: true, redirect: `${params.base}?msg=photo_saved` })
+})
+
+collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto/elimina', async (c) => {
+  const params = await versionParams(c)
+  if (!params) return notFound(c)
+  await removePhoto(c.env.DB, c.env.COVERS, me(c).id, params.version.id)
+  return redirectWith(c, params.base, 'photo_deleted')
+})
+
+/** The image itself, only to its owner. The address changes with every new photo, so it can be kept long. */
+collectionRoutes.get('/foto/:versionId/:size', async (c) => {
+  const versionId = idParam.safeParse(c.req.param('versionId'))
+  const size = c.req.param('size')
+  if (!versionId.success || (size !== 'cover' && size !== 'thumb')) return c.body(null, 404)
+  const version = await findOwnedVersion(c.env.DB, me(c).id, versionId.data)
+  if (!version?.photo_type) return c.body(null, 404)
+  const object = await c.env.COVERS.get(photoKey(me(c).id, version.id, size as PhotoSize))
+  if (!object) return c.body(null, 404)
+  c.header('Content-Type', version.photo_type)
+  c.header('Cache-Control', 'private, max-age=31536000, immutable')
+  return c.body(object.body)
 })
 
 // Account
@@ -329,6 +422,8 @@ collectionRoutes.post('/account/elimina', async (c) => {
   if (!parsed.success) return redirectWith(c, '/account', 'invalid')
   const check = await passwordMatches(c, parsed.data.password)
   if (check !== 'ok') return redirectWith(c, '/account', check === 'wrong' ? 'wrong_password' : 'slow_down')
+  // Images first: if removing them fails, the account is still there and the request can be repeated.
+  await deleteUserPhotos(c.env.COVERS, me(c).id)
   await deleteUser(c.env.DB, me(c).id)
   deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true })
   c.header('Clear-Site-Data', CLEAR_SITE_DATA)

@@ -284,4 +284,40 @@ export const it: Readonly<Record<string, string>> = {
   Suffix: 'Suffisso',
   Status: 'Stato',
   Version: 'Versione',
+
+  // Cover photos
+  'Photo saved.': 'Foto salvata.',
+  'Photo deleted.': 'Foto eliminata.',
+  'Photo of the cover': 'Foto della copertina',
+  'Your photo of {name}': 'La tua foto di {name}',
+  'Add a photo of {name}': 'Aggiungi una foto di {name}',
+  'Photo of {name}': 'Foto di {name}',
+  'Take the photo': 'Scatta la foto',
+  'Take a new photo': 'Scatta una nuova foto',
+  'Pick from the gallery': 'Scegli dalla galleria',
+  'Only the cropped cover is sent, reduced on this phone. The original photo stays here, and so does its position data.':
+    'Parte solo la copertina ritagliata, ridotta su questo telefono. La foto originale resta qui, e con lei i dati sulla posizione.',
+  'Preparing the photo needs JavaScript, which is turned off in this browser.': 'Per preparare la foto serve JavaScript, che in questo browser è disattivato.',
+  'Drag the four corners onto the edges of the cover.': 'Trascina i quattro angoli sui bordi della copertina.',
+  'Top left corner': 'Angolo in alto a sinistra',
+  'Top right corner': 'Angolo in alto a destra',
+  'Bottom right corner': 'Angolo in basso a destra',
+  'Bottom left corner': 'Angolo in basso a sinistra',
+  Rotate: 'Ruota',
+  'Another photo': 'Altra foto',
+  'Save the photo': 'Salva la foto',
+  'Delete the photo': 'Elimina la foto',
+  'Opening the photo…': 'Apro la foto…',
+  'This photo cannot be opened. Try another one, or take it again.': 'Questa foto non si apre. Provane un’altra o scattala di nuovo.',
+  'Straightening and reducing the photo…': 'Raddrizzo e riduco la foto…',
+  'Sending…': 'Invio…',
+  'The photo is still too heavy after reducing it. Crop it closer to the cover.': 'La foto resta troppo pesante anche ridotta. Stringi gli angoli sulla copertina.',
+  'The photo was not saved. Check the connection and try again.': 'La foto non è stata salvata. Controlla la connessione e riprova.',
+  'Your session has expired: sign in again, then repeat the photo.': 'La sessione è scaduta: accedi di nuovo e rifai la foto.',
+  'Photos of your covers, if you take them: only the cropped cover and a small thumbnail, reduced on your phone before sending. The original photo and its position data never leave the phone.':
+    'Le foto delle tue copertine, se le scatti: solo la copertina ritagliata e una miniatura, ridotte sul telefono prima dell’invio. La foto originale e i suoi dati sulla posizione non lasciano il telefono.',
+  'Cover photos are stored with Cloudflare R2 in the European Union and can be seen only from your account.':
+    'Le foto delle copertine sono salvate su Cloudflare R2 nell’Unione europea e si vedono solo dal tuo account.',
+  'Cover photos: until you delete the version, the series or the account. The thumbnails kept on the phone for use without network are deleted when you sign out.':
+    'Foto delle copertine: finché non elimini la versione, la serie o l’account. Le miniature tenute sul telefono per l’uso senza rete si cancellano quando esci.',
 }

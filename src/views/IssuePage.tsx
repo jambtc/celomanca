@@ -3,7 +3,9 @@ import { formatDate, formatPrice, priceInput } from '../lib/format'
 import { formatKey, urlKey, type IssueKey } from '../lib/numbers'
 import type { EntryState, IssueRow, SeriesRow } from '../services/collection'
 import type { VersionRow } from '../services/issues'
+import { photoUrl } from '../services/photos'
 import { AppLayout, type Notice } from './Layout'
+import { versionName } from './PhotoPage'
 import { stateLabel } from './labels'
 
 type Props = {
@@ -41,8 +43,19 @@ export function IssuePage({ t, notice, series, issueKey, issue, state, versions,
           <ul class="versions">
             {versions.map((version, index) => (
               <li>
-                <div>
-                  <strong>{version.label ?? t('Version {n}', { n: index + 1 })}</strong>
+                <a
+                  class={`version-photo${version.photo_type === null ? ' version-photo-empty' : ''}`}
+                  href={`${base}/versioni/${version.id}/foto`}
+                  aria-label={
+                    version.photo_type === null
+                      ? t('Add a photo of {name}', { name: versionName(t, version, index) })
+                      : t('Photo of {name}', { name: versionName(t, version, index) })
+                  }
+                >
+                  {version.photo_type === null ? <i class="ti ti-camera-plus" aria-hidden="true"></i> : <img src={photoUrl(version, 'thumb')} alt="" loading="lazy" />}
+                </a>
+                <div class="version-text">
+                  <strong>{versionName(t, version, index)}</strong>
                   <div class="hint">
                     {[version.purchased_on ? formatDate(version.purchased_on) : null, version.price_cents !== null ? formatPrice(version.price_cents) : null].filter(Boolean).join(' · ')}
                   </div>

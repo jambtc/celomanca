@@ -12,6 +12,8 @@ export type VersionRow = {
   purchased_on: string | null
   price_cents: number | null
   created_at: number
+  photo_type: 'image/webp' | 'image/jpeg' | null
+  photo_at: number | null
 }
 
 export type Purchase = { purchasedOn?: string; price?: number }
@@ -132,6 +134,17 @@ export async function addVersion(db: D1Database, seriesId: number, key: IssueKey
 }
 
 /** Deletes a version only if it belongs to this issue of this series. */
+/** One version, reached only through its series and issue. */
+export async function getVersion(db: D1Database, seriesId: number, key: IssueKey, versionId: number): Promise<VersionRow | null> {
+  return db
+    .prepare(
+      `SELECT v.* FROM issue_version v JOIN issue i ON i.id = v.issue_id
+        WHERE v.id = ? AND i.series_id = ? AND i.number = ? AND i.suffix = ?`,
+    )
+    .bind(versionId, seriesId, key.number, key.suffix)
+    .first<VersionRow>()
+}
+
 export async function deleteVersion(db: D1Database, seriesId: number, key: IssueKey, versionId: number): Promise<boolean> {
   const result = await db
     .prepare(

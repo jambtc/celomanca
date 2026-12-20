@@ -28,11 +28,11 @@ export function compareKeys(a, b) {
  */
 export function resolve(series, key) {
   const entry = series.entries[urlKey(key)]
-  if (entry) return { state: STATES[entry.s], versions: entry.v, queued: entry.q || 0, note: null }
+  if (entry) return { state: STATES[entry.s], versions: entry.v, photos: entry.p || [], queued: entry.q || 0, note: null }
   let note = null
   if (!key.suffix && key.number < series.start) note = 'before_start'
   else if (!key.suffix && (series.last === null || key.number > series.last)) note = 'beyond_last'
-  return { state: 'missing', versions: [], queued: 0, note }
+  return { state: 'missing', versions: [], photos: [], queued: 0, note }
 }
 
 /** The latest missing numbers, oldest first, and how many come before them. */
@@ -57,7 +57,8 @@ export function withQueued(series, queue) {
   let last = series.last
   for (const item of mine) {
     const entry = entries[item.key] || { s: 'm', v: [] }
-    entries[item.key] = { s: 'o', v: entry.s === 'o' ? entry.v : [], q: (entry.q || 0) + 1 }
+    const owned = entry.s === 'o'
+    entries[item.key] = { s: 'o', v: owned ? entry.v : [], ...(owned && entry.p ? { p: entry.p } : {}), q: (entry.q || 0) + 1 }
     // As on the server: buying a regular number proves it is out.
     const key = keyFromUrlKey(item.key)
     if (key && !key.suffix && key.number >= series.start && (last === null || key.number > last)) last = key.number
@@ -109,6 +110,18 @@ export function showAnswer(answer, text, series, key, action) {
   if (result.versions.length) details.push(result.versions.join(', '))
   if (result.queued) details.push(text.queued)
   answer.append(el('p', 'answer-meta', details.join(' · ')))
+  // My covers: next to a different one at the newsstand, I see at once whether that one is missing.
+  if (result.photos.length) {
+    const covers = el('div', 'answer-covers')
+    for (const src of result.photos) {
+      const image = el('img')
+      image.alt = ''
+      image.decoding = 'async'
+      image.src = src
+      covers.append(image)
+    }
+    answer.append(covers)
+  }
   const note = result.note === 'before_start' ? text.beforeStart : result.note === 'beyond_last' ? (series.last === null ? text.noLast : fill(text.beyondLast, { n: series.last })) : null
   if (note) answer.append(el('p', 'answer-note', note))
   const button = result.state === 'skipped' ? null : action(key, result.state)

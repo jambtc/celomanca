@@ -14,7 +14,7 @@ import { NotFoundPage } from './views/NotFoundPage'
 const t = translator()
 
 /** Paths that need a signed-in user (both the exact path and everything under it). */
-export const PRIVATE_PATHS = ['/collezione', '/edicola', '/serie', '/account']
+export const PRIVATE_PATHS = ['/collezione', '/edicola', '/serie', '/account', '/foto']
 
 export function createApp() {
   const app = new Hono<AppEnv>()
