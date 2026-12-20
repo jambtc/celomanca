@@ -53,7 +53,7 @@ export type LookupData = {
   start: number
   last: number | null
   entries: Record<string, ClientEntry>
-  /** Where "Comprato" / "Altra versione" post to, or null on the demo. */
+  /** Where "Comprato" / "Aggiungi versione" post to, or null on the demo. */
   actionBase: string | null
   text: Record<string, string>
 }

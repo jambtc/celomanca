@@ -169,6 +169,24 @@ export async function updateIssue(db: D1Database, seriesId: number, key: IssueKe
     .run()
 }
 
+/** Price and purchase date of a version, only if it belongs to this issue of this series. */
+export async function updateVersionPurchase(
+  db: D1Database,
+  seriesId: number,
+  key: IssueKey,
+  versionId: number,
+  purchase: Purchase,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE issue_version SET purchased_on = ?, price_cents = ? WHERE id = ?
+         AND issue_id = (SELECT id FROM issue WHERE series_id = ? AND number = ? AND suffix = ?)`,
+    )
+    .bind(purchase.purchasedOn ?? null, purchase.price ?? null, versionId, seriesId, key.number, key.suffix)
+    .run()
+  return Number(result.meta.changes ?? 0) === 1
+}
+
 /** Removes an issue added by mistake. Refused while it has versions. */
 export async function deleteIssue(db: D1Database, seriesId: number, key: IssueKey): Promise<boolean> {
   const result = await db

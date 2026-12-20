@@ -2,7 +2,7 @@
 // so the newsstand opens without network. Personal pages and /edicola/dati are never cached here:
 // the copy of the collection lives in localStorage (js/sync.js).
 
-const CACHE = 'celomanca-v2'
+const CACHE = 'celomanca-v3'
 // Thumbnails of my covers, for the offline answer. Filled and pruned by js/sync.js; the address of a
 // thumbnail changes with each new photo, so a stored one is never stale. Signing out empties it.
 const COVERS = 'celomanca-covers'
@@ -19,6 +19,7 @@ const PRECACHE = [
   '/js/keypad.js',
   '/js/photo-core.js',
   '/js/photo.js',
+  '/js/covers.js',
   '/manifest.webmanifest',
   '/img/logo.svg',
   '/img/marks/circle-a.svg',

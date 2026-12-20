@@ -8,7 +8,20 @@ import { underLimit } from '../lib/rateLimit'
 import { CLEAR_SITE_DATA } from '../middleware/security'
 import { computeEntries, latestMissing, stateOf, summarize, type Entry, type SeriesRow } from '../services/collection'
 import { collectionCsv, collectionJson, loadCollection } from '../services/export'
-import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, getVersion, listAllVersions, listSeriesVersions, suggestedPrice, updateIssue, type VersionRow } from '../services/issues'
+import {
+  addVersion,
+  applyBulk,
+  deleteIssue,
+  deleteVersion,
+  getIssue,
+  getVersion,
+  listAllVersions,
+  listSeriesVersions,
+  suggestedPrice,
+  updateIssue,
+  updateVersionPurchase,
+  type VersionRow,
+} from '../services/issues'
 import { imageType } from '../lib/image'
 import {
   deletePhotoObjects,
@@ -36,6 +49,7 @@ import { PhotoPage } from '../views/PhotoPage'
 import { NotFoundPage } from '../views/NotFoundPage'
 import { SeriesFormPage } from '../views/SeriesFormPage'
 import { SeriesPage } from '../views/SeriesPage'
+import { BulkPage } from '../views/BulkPage'
 import { clientIp, formFields, noticeFrom, redirectWith, renderPage, startSession } from './helpers'
 
 /** Pages behind sign-in. Every series lookup is scoped to the signed-in user. */
@@ -185,12 +199,16 @@ collectionRoutes.post('/serie', async (c) => {
 collectionRoutes.get('/serie/:id', async (c) => {
   const series = await seriesParam(c)
   if (!series) return notFound(c)
-  const [issues, previous] = await Promise.all([
+  const [issues, versions, previous] = await Promise.all([
     listIssues(c.env.DB, series.id),
+    listSeriesVersions(c.env.DB, series.id),
     series.previous_series_id === null ? null : getSeries(c.env.DB, me(c).id, series.previous_series_id),
   ])
   const entries = computeEntries(series, issues)
-  return renderPage(c, <SeriesPage t={t} notice={noticeFrom(c, t)} series={series} previous={previous} entries={entries} summary={summarize(entries)} />)
+  return renderPage(
+    c,
+    <SeriesPage t={t} notice={noticeFrom(c, t)} series={series} previous={previous} entries={entries} summary={summarize(entries)} photos={photosFor(versions)} />,
+  )
 })
 
 collectionRoutes.get('/serie/:id/modifica', async (c) => {
@@ -233,16 +251,23 @@ collectionRoutes.post('/serie/:id/elimina', async (c) => {
 
 // Issues
 
+collectionRoutes.get('/serie/:id/segna', async (c) => {
+  const series = await seriesParam(c)
+  if (!series) return notFound(c)
+  return renderPage(c, <BulkPage t={t} notice={noticeFrom(c, t)} series={series} />)
+})
+
+/** Errors go back to the form, the result to the series page. */
 collectionRoutes.post('/serie/:id/numeri', async (c) => {
   const series = await seriesParam(c)
   if (!series) return notFound(c)
-  const back = `/serie/${series.id}`
+  const back = `/serie/${series.id}/segna`
   const parsed = bulkSchema.safeParse(await formFields(c))
   if (!parsed.success) return redirectWith(c, back, 'invalid')
   const list = parseIssueList(parsed.data.numbers)
   if (!list.ok) return redirectWith(c, back, list.reason === 'too_many' ? 'too_many' : 'numbers')
   const result = await applyBulk(c.env.DB, series.id, list.keys, parsed.data.action, { purchasedOn: parsed.data.purchasedOn, price: parsed.data.price })
-  return redirectWith(c, back, 'bulk', { n: result.changed, u: result.unchanged })
+  return redirectWith(c, `/serie/${series.id}`, 'bulk', { n: result.changed, u: result.unchanged })
 })
 
 collectionRoutes.get('/serie/:id/numeri/:key', async (c) => {
@@ -271,7 +296,9 @@ collectionRoutes.post('/serie/:id/numeri/:key', async (c) => {
   const back = `/serie/${params.series.id}/numeri/${urlKey(params.key)}`
   const parsed = issueSchema.safeParse(await formFields(c))
   if (!parsed.success) return redirectWith(c, back, 'invalid')
-  await updateIssue(c.env.DB, params.series.id, params.key, { title: parsed.data.title, skipped: parsed.data.skipped === '1' })
+  const { title, skipped, version, purchasedOn, price } = parsed.data
+  if (version !== undefined && !(await updateVersionPurchase(c.env.DB, params.series.id, params.key, version, { purchasedOn, price }))) return notFound(c)
+  await updateIssue(c.env.DB, params.series.id, params.key, { title, skipped: skipped === '1' })
   return redirectWith(c, back, 'saved')
 })
 

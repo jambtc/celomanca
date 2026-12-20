@@ -132,7 +132,7 @@ export function showAnswer(answer, text, series, key, action) {
   setTimeout(() => answer.classList.remove('answer-new'), 260)
 }
 
-/** The main action button of the answer: "L'ho comprato" (filled) or "Altra versione". */
+/** The main action button of the answer: "L'ho comprato" (filled) or "Aggiungi versione". */
 export function actionButton(text, state) {
   const owned = state === 'owned'
   const button = el('button', `btn btn-big${owned ? '' : ' btn-primary'}`)
@@ -144,10 +144,7 @@ export function actionButton(text, state) {
 export function showMissing(row, text, series, limit) {
   row.replaceChildren()
   const { shown, earlier } = latestMissing(series, limit)
-  if (shown.length === 0) {
-    row.append(el('span', 'missing-label', text.nothingMissing))
-    return
-  }
+  if (shown.length === 0) return
   row.append(el('span', 'missing-label', text.stillMissing))
   for (const key of shown) row.append(numberMark(key, 'missing', text.missing))
   if (earlier > 0) row.append(el('span', 'missing-earlier', fill(text.earlier, { n: earlier })))

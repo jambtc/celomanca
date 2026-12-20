@@ -22,6 +22,34 @@ type Props = {
 
 export function IssuePage({ t, notice, series, issueKey, issue, state, versions, price }: Props) {
   const base = `/serie/${series.id}/numeri/${urlKey(issueKey)}`
+  // Details edit the price and date of the first version; another version is added at the bottom.
+  const first = versions[0]
+  const addForm = (
+    <section class="section" aria-labelledby="add-title">
+      <h2 id="add-title">{first ? t('Another version') : t('Got it')}</h2>
+      <form class="form" method="post" action={`${base}/versioni`}>
+        <div class="field">
+          <label for="label">{t('Cover')}</label>
+          <input class="input" id="label" name="label" maxlength={60} placeholder={t('e.g. variant cover')} />
+        </div>
+        {!first && (
+          <>
+            <div class="field">
+              <label for="purchasedOn">{t('Purchase date')}</label>
+              <input class="input" id="purchasedOn" name="purchasedOn" type="date" />
+            </div>
+            <div class="field">
+              <label for="price">{t('Cover price')}</label>
+              <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} value={price !== null ? priceInput(price) : ''} placeholder="5,80" />
+            </div>
+          </>
+        )}
+        <button type="submit" class={`btn btn-block${first ? '' : ' btn-primary'}`}>
+          {first ? t('Add version') : t('Got it')}
+        </button>
+      </form>
+    </section>
+  )
   return (
     <AppLayout
       title={t('{series} no. {number}', { series: series.name, number: formatKey(issueKey) })}
@@ -71,26 +99,7 @@ export function IssuePage({ t, notice, series, issueKey, issue, state, versions,
         )}
       </section>
 
-      <section class="section" aria-labelledby="add-title">
-        <h2 id="add-title">{versions.length === 0 ? t('Got it') : t('Another version')}</h2>
-        <form class="form" method="post" action={`${base}/versioni`}>
-          <div class="field">
-            <label for="label">{t('Cover')}</label>
-            <input class="input" id="label" name="label" maxlength={60} placeholder={t('e.g. variant cover')} />
-          </div>
-          <div class="field">
-            <label for="purchasedOn">{t('Purchase date')}</label>
-            <input class="input" id="purchasedOn" name="purchasedOn" type="date" />
-          </div>
-          <div class="field">
-            <label for="price">{t('Price')}</label>
-            <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} value={price !== null ? priceInput(price) : ''} placeholder="5,80" />
-          </div>
-          <button type="submit" class="btn btn-primary btn-block">
-            {versions.length === 0 ? t('Got it') : t('Another version')}
-          </button>
-        </form>
-      </section>
+      {!first && addForm}
 
       <section class="section" aria-labelledby="details-title">
         <h2 id="details-title">{t('Details')}</h2>
@@ -99,17 +108,39 @@ export function IssuePage({ t, notice, series, issueKey, issue, state, versions,
             <label for="title">{t('Title')}</label>
             <input class="input" id="title" name="title" maxlength={200} value={issue?.title ?? ''} />
           </div>
+          {first && (
+            <>
+              <input type="hidden" name="version" value={String(first.id)} />
+              <div class="field">
+                <label for="price">{t('Cover price')}</label>
+                <input
+                  class="input"
+                  id="price"
+                  name="price"
+                  inputmode="decimal"
+                  maxlength={20}
+                  value={first.price_cents !== null ? priceInput(first.price_cents) : ''}
+                  placeholder="5,80"
+                />
+              </div>
+              <div class="field">
+                <label for="purchasedOn">{t('Purchase date')}</label>
+                <input class="input" id="purchasedOn" name="purchasedOn" type="date" value={first.purchased_on ?? ''} />
+              </div>
+            </>
+          )}
           <label class="check">
             <input type="checkbox" name="skipped" value="1" checked={state === 'skipped'} disabled={state === 'owned'} />
             <span>{t('Not interested: never list it as missing')}</span>
           </label>
-          <button type="submit" class="btn btn-block">
+          {/* One filled button per page: Save once I own it, "Got it" before. */}
+          <button type="submit" class={`btn btn-block${first ? ' btn-primary' : ''}`}>
             {t('Save')}
           </button>
         </form>
       </section>
 
-      {issue && versions.length === 0 && (
+      {issue && !first && (
         <form class="section" method="post" action={`${base}/elimina`}>
           <button type="submit" class="btn btn-quiet btn-block">
             <i class="ti ti-eraser" aria-hidden="true"></i>
@@ -117,6 +148,8 @@ export function IssuePage({ t, notice, series, issueKey, issue, state, versions,
           </button>
         </form>
       )}
+
+      {first && addForm}
     </AppLayout>
   )
 }

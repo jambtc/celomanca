@@ -273,7 +273,14 @@ describe('collection', () => {
     const { id: userId, cookie } = await signIn()
     const id = await addSeries(db, {}, userId)
     const response = await post(`/serie/${id}/numeri`, { numbers: '<script>alert(1)</script>', action: 'owned' }, { cookie })
-    expect(response.headers.get('location')).toBe(`/serie/${id}?msg=numbers`)
+    expect(response.headers.get('location')).toBe(`/serie/${id}/segna?msg=numbers`)
+    const form = await (await get(`/serie/${id}/segna?msg=numbers`, { cookie })).text()
+    expect(form).toContain(`action="/serie/${id}/numeri"`)
+    expect(form).toContain('class="notice notice-error"')
+    // The series page links to the form instead of holding it.
+    const series = await (await get(`/serie/${id}`, { cookie })).text()
+    expect(series).toContain(`href="/serie/${id}/segna"`)
+    expect(series).not.toContain('name="numbers"')
   })
 
   it('escapes stored text', async () => {
@@ -294,10 +301,29 @@ describe('collection', () => {
     expect(body).toContain('Copertina A')
     expect(body).toContain('Copertina C')
     expect(body).toContain('Altra versione')
-    // The next cover starts from the price already paid.
+    // Details show the price paid for the first version; the next issue starts from it.
     expect(body).toMatch(/id="price"[^>]*value="4,90"/)
+    expect(body).toContain('Aggiungi versione')
+    // Another version comes last, after the details.
+    expect(body.indexOf('id="add-title"')).toBeGreaterThan(body.indexOf('id="details-title"'))
     const fresh = await (await get(`/serie/${id}/numeri/482`, { cookie })).text()
     expect(fresh).toMatch(/id="price"[^>]*value="4,90"/)
+  })
+
+  it('saves title, cover price and purchase date together in the details', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    await post(`/serie/${id}/numeri/481/versioni`, { label: 'Copertina A', price: '4,90' }, { cookie })
+    const version = await db.prepare('SELECT id FROM issue_version').first<{ id: number }>()
+    const saved = await post(`/serie/${id}/numeri/481`, { title: 'Il pianeta dei morti', version: String(version!.id), price: '5,80', purchasedOn: '2026-12-18' }, { cookie })
+    expect(saved.headers.get('location')).toBe(`/serie/${id}/numeri/481?msg=saved`)
+    expect(await db.prepare('SELECT purchased_on, price_cents FROM issue_version').first()).toEqual({ purchased_on: '2026-12-18', price_cents: 580 })
+    expect(await db.prepare('SELECT title FROM issue').first()).toEqual({ title: 'Il pianeta dei morti' })
+
+    // Empty fields clear them; a version of another issue is not reachable from here.
+    await post(`/serie/${id}/numeri/481`, { version: String(version!.id), price: '', purchasedOn: '' }, { cookie })
+    expect(await db.prepare('SELECT purchased_on, price_cents FROM issue_version').first()).toEqual({ purchased_on: null, price_cents: null })
+    expect((await post(`/serie/${id}/numeri/482`, { version: String(version!.id), price: '1,00' }, { cookie })).status).toBe(404)
   })
 
   it('deletes a series only with its exact name', async () => {
@@ -343,7 +369,7 @@ describe('newsstand', () => {
     expect(bought.headers.get('location')).toBe(`/edicola/${id}?n=481&msg=version_added`)
     const body = await (await get(`/edicola/${id}?n=481`, { cookie })).text()
     expect(body).toContain('answer answer-owned')
-    expect(body).toContain('Altra versione')
+    expect(body).toContain('Aggiungi versione')
     const version = await db.prepare('SELECT purchased_on FROM issue_version').first<{ purchased_on: string }>()
     expect(version?.purchased_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
@@ -362,7 +388,10 @@ describe('newsstand', () => {
     expect(body).toContain('Ti mancano:')
     expect(body).toMatch(/num num-missing">9<span class="visually-hidden">: Manca<\/span><\/span><span class="num num-missing">10/)
     await post(`/serie/${id}/numeri`, { numbers: '9-10', action: 'owned' }, { cookie })
-    expect(await (await get(`/edicola/${id}`, { cookie })).text()).toContain('Non ti manca nessun numero di questa serie.')
+    // Nothing missing: the row stays empty, the series page already says so.
+    const done = await (await get(`/edicola/${id}`, { cookie })).text()
+    expect(done).toContain('<p class="missing-row" id="missing-row"></p>')
+    expect(done).not.toContain('Ti mancano:')
   })
 })
 
@@ -510,6 +539,23 @@ describe('cover photos', () => {
     expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie: stranger.cookie })).status).toBe(404)
     expect((await get(`/foto/${versionId}/cover`)).status).toBe(303)
     expect((await get(`/foto/${versionId}/original`, { cookie })).status).toBe(404)
+  })
+
+  it('marks the photographed numbers on the series page and lists the ones without a photo', async () => {
+    const { cookie, id, versionId, photo } = await withVersion()
+    await post(`/serie/${id}/numeri`, { numbers: '482', action: 'owned' }, { cookie })
+    const before = await (await get(`/serie/${id}`, { cookie })).text()
+    expect(before).toContain('Numeri senza foto: 2')
+    expect(before).not.toContain('id="covers-toggle"')
+    expect(before).not.toContain('/js/covers.js')
+
+    await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie })
+    const after = await (await get(`/serie/${id}`, { cookie })).text()
+    expect(after).toContain('Numeri senza foto: 1')
+    expect(after).toMatch(new RegExp(`class="num-cover" data-src="/foto/${versionId}/thumb\\?v=\\d+"`))
+    expect(after).toContain('Ce l&#39;ho, con foto')
+    expect(after).toMatch(/id="covers-toggle"[^>]*aria-pressed="false"[^>]*aria-label="Mostra le copertine"/)
+    expect(after).toContain('/js/covers.js')
   })
 
   it('refuses anything that is not a reduced cover', async () => {

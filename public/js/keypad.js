@@ -10,7 +10,7 @@ if (form) {
   const answer = document.getElementById(form.dataset.answer)
   const input = form.querySelector('input[name="n"]')
 
-  // "L'ho comprato" / "Altra versione" post to the server (signed-in page); none on the demo.
+  // "L'ho comprato" / "Aggiungi versione" post to the server (signed-in page); none on the demo.
   const action = (key, state) => {
     if (!data.actionBase) return null
     const post = el('form')

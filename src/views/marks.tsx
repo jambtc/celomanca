@@ -5,18 +5,34 @@ import { stateLabel } from './labels'
 
 export { stateLabel }
 
-/** A number written on the page: circled (owned), red and underlined (missing), crossed out (skipped). */
-export function NumberMark({ t, entry, href }: { t: T; entry: IssueKey & { state: EntryState }; href?: string }) {
-  const cls = `num num-${entry.state}${entry.suffix ? ' num-wide' : ''}`
-  const content = (
+/**
+ * A number written on the page: circled (owned), red and underlined (missing), crossed out (skipped).
+ * With `thumb` it also carries the photo sign, and the cover that js/covers.js shows in its place.
+ */
+export function NumberMark({ t, entry, href, thumb }: { t: T; entry: IssueKey & { state: EntryState }; href?: string; thumb?: string }) {
+  const cls = `num num-${entry.state}${entry.suffix ? ' num-wide' : ''}${thumb ? ' num-has-photo' : ''}`
+  const label = thumb ? `${stateLabel(t, entry.state)}, ${t('with photo')}` : stateLabel(t, entry.state)
+  const number = (
     <>
       {entry.number}
       {entry.suffix && <small>{entry.suffix}</small>}
-      <span class="visually-hidden">{`: ${stateLabel(t, entry.state)}`}</span>
+    </>
+  )
+  const content = thumb ? (
+    <>
+      <img class="num-cover" data-src={thumb} alt="" width={44} height={66} />
+      <span class="num-text">{number}</span>
+      <i class="ti ti-photo num-photo" aria-hidden="true"></i>
+      <span class="visually-hidden">{`: ${label}`}</span>
+    </>
+  ) : (
+    <>
+      {number}
+      <span class="visually-hidden">{`: ${label}`}</span>
     </>
   )
   return href ? (
-    <a class={cls} href={href} title={`${formatKey(entry)}: ${stateLabel(t, entry.state)}`}>
+    <a class={cls} href={href} title={`${formatKey(entry)}: ${label}`}>
       {content}
     </a>
   ) : (

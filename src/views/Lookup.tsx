@@ -61,15 +61,12 @@ type MissingRowProps = {
   href: string
 }
 
-/** "Still missing" above the keypad: the latest missing numbers, underlined in red as in the notebook. */
+/**
+ * "Still missing" above the keypad: the latest missing numbers, underlined in red as in the notebook.
+ * With nothing missing the row stays empty (hidden): the series page already says so.
+ */
 export function MissingRow({ t, missing, href }: MissingRowProps) {
-  if (missing.shown.length === 0) {
-    return (
-      <p class="missing-row" id="missing-row">
-        <span class="missing-label">{t('Nothing missing in this series.')}</span>
-      </p>
-    )
-  }
+  if (missing.shown.length === 0) return <p class="missing-row" id="missing-row"></p>
   return (
     <p class="missing-row" id="missing-row">
       <span class="missing-label">{t('Still missing:')}</span>
@@ -125,7 +122,7 @@ export function Answer({ t, answer, empty, actionBase, last }: AnswerProps & { l
               <input type="hidden" name="from" value="edicola" />
               <button type="submit" class={`btn btn-big ${answer.state === 'owned' ? '' : 'btn-primary'}`}>
                 <i class={`ti ${answer.state === 'owned' ? 'ti-copy-plus' : 'ti-check'}`} aria-hidden="true"></i>
-                {answer.state === 'owned' ? t('Another version') : t('Bought it')}
+                {answer.state === 'owned' ? t('Add version') : t('Bought it')}
               </button>
             </form>
           )}

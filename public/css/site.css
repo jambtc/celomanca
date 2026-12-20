@@ -139,6 +139,9 @@ p { margin: 0 0 var(--q); max-width: 62ch; }
 .page-title { margin-bottom: var(--q); }
 .section { margin-top: calc(var(--q) * 2); }
 .section > h2 { margin-bottom: var(--q); }
+/* A heading with its own control on the same line, when there is room. */
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 calc(var(--q) / 2); margin-bottom: var(--q); }
+.section-head h2 { margin: 0; }
 
 /* ---------- Buttons ---------- */
 
@@ -255,6 +258,37 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 .num-skipped { color: var(--pencil); font-weight: 400; background-image: url("../img/marks/strike.svg"); background-size: 100% 100%; }
 .num-wide { min-width: calc(var(--q) * 3); }
 
+/* Photo sign: a small camera on the corner of a number whose cover I photographed. */
+.num-photo {
+  position: absolute; top: -3px; right: -5px;
+  font-size: 14px; line-height: 1;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 8px;
+}
+.num-cover { display: none; }
+
+/* Covers shown: a photographed number becomes its stamp-sized cover, the number written under it. */
+/* Icon only, a square on the heading's line; pressed while the covers are shown. */
+.covers-toggle { width: calc(var(--q) * 2); padding: 0; font-size: 20px; }
+.covers-toggle[aria-pressed="true"] { background: var(--highlighter); }
+.numbers.covers-on { align-items: flex-end; }
+.numbers.covers-on .num-has-photo {
+  flex-direction: column; justify-content: flex-end;
+  height: calc(var(--q) * 4);
+  font-size: 16px;
+  background-image: none;
+}
+.numbers.covers-on .num-has-photo .num-cover {
+  display: block;
+  width: calc(var(--q) * 2); height: calc(var(--q) * 3);
+  object-fit: cover;
+  border: 2px solid var(--ink); border-radius: 8px;
+  background: var(--paper-strong);
+}
+.numbers.covers-on .num-has-photo .num-text { line-height: var(--q); }
+.numbers.covers-on .num-has-photo .num-photo { display: none; }
+
 .legend { display: flex; flex-wrap: wrap; gap: 0 var(--q); font-size: 16px; color: var(--ink-soft); margin-bottom: var(--q); }
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
 .legend .num { min-width: calc(var(--q) * 1.5); height: calc(var(--q) * 1.5); font-size: 16px; }
@@ -324,6 +358,8 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 .answer-meta { font-size: 17px; font-weight: 700; margin: 0; }
 .answer-note { font-size: 16px; color: var(--ink-soft); margin: 0; }
 .answer-empty { color: var(--ink-soft); font-family: var(--hand); font-size: 20px; margin: 0; }
+/* Before the first check only the hint line: no space held for an answer that is not there yet. */
+.answer:has(> .answer-empty) { min-height: 0; padding-bottom: var(--q); }
 .answer-new { animation: answer-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes answer-in { from { transform: scale(0.92); opacity: 0.2; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .answer-new { animation: none; } .btn, .key { transition: none; } }

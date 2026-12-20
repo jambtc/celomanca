@@ -60,9 +60,13 @@ export const versionSchema = z.object({
 })
 export type VersionInput = z.infer<typeof versionSchema>
 
+/** Details of an issue; with `version`, also the price and purchase date of that version (empty clears them). */
 export const issueSchema = z.object({
   title: optional(text(200)),
   skipped: optional(z.literal('1')),
+  version: optional(z.coerce.number().int().positive()),
+  purchasedOn: optional(isoDate),
+  price: optional(price),
 })
 
 export const deleteSeriesSchema = z.object({ confirmName: z.string().trim().max(120) })

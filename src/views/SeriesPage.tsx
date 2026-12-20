@@ -3,7 +3,7 @@ import { urlKey } from '../lib/numbers'
 import type { Entry, SeriesRow, Summary } from '../services/collection'
 import { frequencyLabel } from './labels'
 import { AppLayout, type Notice } from './Layout'
-import { MarksLegend, NumberMark } from './marks'
+import { NumberMark } from './marks'
 
 type Props = {
   t: T
@@ -12,13 +12,18 @@ type Props = {
   previous: SeriesRow | null
   entries: Entry[]
   summary: Summary
+  /** Thumbnails of the covers I photographed, per issue; the first one stands for the number. */
+  photos: (entry: Entry) => string[]
 }
 
-export function SeriesPage({ t, notice, series, previous, entries, summary }: Props) {
+export function SeriesPage({ t, notice, series, previous, entries, summary, photos }: Props) {
   const base = `/serie/${series.id}`
   const missing = entries.filter((entry) => entry.state === 'missing')
+  const thumbOf = (entry: Entry) => photos(entry)[0]
+  const withoutPhoto = entries.filter((entry) => entry.state === 'owned' && !thumbOf(entry))
+  const anyPhoto = entries.some((entry) => thumbOf(entry))
   return (
-    <AppLayout title={series.name} t={t} tab="collection" notice={notice} back={{ href: '/collezione', label: t('My collection') }}>
+    <AppLayout title={series.name} t={t} tab="collection" notice={notice} back={{ href: '/collezione', label: t('My collection') }} scripts={anyPhoto ? ['/js/covers.js'] : []}>
       <p class="series-meta">
         {[series.publisher, frequencyLabel(t, series.frequency)].filter(Boolean).join(' · ')}
         <br />
@@ -41,6 +46,10 @@ export function SeriesPage({ t, notice, series, previous, entries, summary }: Pr
           <i class="ti ti-building-store" aria-hidden="true"></i>
           {t('Check a number')}
         </a>
+        <a class="btn" href={`${base}/segna`}>
+          <i class="ti ti-check" aria-hidden="true"></i>
+          {t('Mark several numbers')}
+        </a>
       </div>
 
       <section class="section" aria-labelledby="missing-title">
@@ -56,60 +65,31 @@ export function SeriesPage({ t, notice, series, previous, entries, summary }: Pr
         )}
       </section>
 
-      <section class="section" aria-labelledby="update-title">
-        <h2 id="update-title">{t('Mark several numbers')}</h2>
-        <form class="form" method="post" action={`${base}/numeri`}>
-          <div class="field">
-            <label for="numbers">{t('Numbers')}</label>
-            <input class="input" id="numbers" name="numbers" required maxlength={20000} placeholder="1-120, 125, 418 bis" autocomplete="off" aria-describedby="numbers-hint" />
-            <p class="hint" id="numbers-hint">
-              {t('Ranges with a dash, separated by commas; special issues with their suffix (418 bis).')}
-            </p>
-          </div>
-          <fieldset class="choice-row">
-            <legend>{t('Mark as')}</legend>
-            <label class="choice">
-              <input type="radio" name="action" value="owned" checked />
-              <span>{t('Got it')}</span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="action" value="missing" />
-              <span>{t('Missing')}</span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="action" value="skipped" />
-              <span>{t('Not interested')}</span>
-            </label>
-          </fieldset>
-          <details class="more">
-            <summary>{t('Purchase date and price (only for "Got it")')}</summary>
-            <div class="form">
-              <div class="field">
-                <label for="purchasedOn">{t('Purchase date')}</label>
-                <input class="input" id="purchasedOn" name="purchasedOn" type="date" />
-              </div>
-              <div class="field">
-                <label for="price">{t('Price')}</label>
-                <input class="input" id="price" name="price" inputmode="decimal" maxlength={20} placeholder="5,80" />
-              </div>
-            </div>
-          </details>
-          <button type="submit" class="btn btn-primary btn-block">
-            {t('Save')}
-          </button>
-        </form>
-      </section>
-
       <section class="section" aria-labelledby="all-title">
-        <h2 id="all-title">{t('All issues')}</h2>
+        <div class="section-head">
+          <h2 id="all-title">{t('All issues')}</h2>
+          {entries.length > 0 && anyPhoto && (
+            <button
+              type="button"
+              class="btn covers-toggle"
+              id="covers-toggle"
+              aria-controls="all-numbers"
+              aria-pressed="false"
+              aria-label={t('Show the covers')}
+              title={t('Show the covers')}
+              hidden
+            >
+              <i class="ti ti-photo" aria-hidden="true"></i>
+            </button>
+          )}
+        </div>
         {entries.length === 0 ? (
           <p class="handnote">{t('Set the last issue released, or mark the issues you have.')}</p>
         ) : (
           <>
-            <MarksLegend t={t} />
-            <div class="numbers">
+            <div class="numbers" id="all-numbers">
               {entries.map((entry) => (
-                <NumberMark t={t} entry={entry} href={`${base}/numeri/${urlKey(entry)}`} />
+                <NumberMark t={t} entry={entry} href={`${base}/numeri/${urlKey(entry)}`} thumb={thumbOf(entry)} />
               ))}
             </div>
           </>
@@ -129,6 +109,25 @@ export function SeriesPage({ t, notice, series, previous, entries, summary }: Pr
           </button>
         </form>
       </div>
+
+      {summary.owned > 0 && (
+        <section class="section" aria-labelledby="no-photo-title">
+          <h2 id="no-photo-title">{t('Without a photo')}</h2>
+          {withoutPhoto.length === 0 ? (
+            <p class="handnote">{t('Every issue you have has its cover photo.')}</p>
+          ) : (
+            <details class="more">
+              <summary>{t('Issues without a photo: {n}', { n: withoutPhoto.length })}</summary>
+              <p class="hint">{t('Open a number to photograph its cover.')}</p>
+              <div class="numbers">
+                {withoutPhoto.map((entry) => (
+                  <NumberMark t={t} entry={entry} href={`${base}/numeri/${urlKey(entry)}`} />
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
+      )}
     </AppLayout>
   )
 }

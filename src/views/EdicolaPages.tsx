@@ -61,7 +61,6 @@ export function offlineText(t: T) {
   return {
     ...keypadText(t),
     stillMissing: t('Still missing:'),
-    nothingMissing: t('Nothing missing in this series.'),
     earlier: t('and {n} earlier'),
     dataFrom: t('Saved list on this phone, updated on {day} at {time}.'),
     pendingOne: t('1 purchase waiting: it is sent as soon as the network is back.'),

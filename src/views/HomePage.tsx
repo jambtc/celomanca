@@ -40,7 +40,7 @@ export function keypadText(t: T) {
     beforeStart: t('Before the number your collection starts from.'),
     noLast: t('No last issue set for this series yet.'),
     bought: t('Bought it'),
-    another: t('Another version'),
+    another: t('Add version'),
   }
 }
 
