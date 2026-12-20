@@ -604,6 +604,63 @@ describe('cover photos', () => {
   })
 })
 
+describe('release dates and calendar', () => {
+  const tokenIn = (html: string) => /\/calendario\/([A-Za-z0-9_-]{43})\.ics/.exec(html)?.[1]
+
+  it('shows the next number with its date and moves on when its day has come', async () => {
+    const { id: userId, cookie } = await signIn()
+    const future = await addSeries(db, { lastReleasedNumber: 482, releaseDay: 26, nextOn: '2099-01-26' }, userId)
+    expect(await (await get(`/serie/${future}`, { cookie })).text()).toContain('Prossimo numero: n. 483, previsto il 26 gennaio 2099')
+    expect(await (await get(`/serie/${future}/modifica`, { cookie })).text()).toMatch(/id="nextOn"[^>]*value="2099-01-26"/)
+
+    // A day already gone: the number counts as released, and the next date is after today.
+    const past = await addSeries(db, { name: 'Old Boy', frequency: 'bimonthly', lastReleasedNumber: 30, releaseDay: 10, nextOn: '2020-01-10' }, userId)
+    await get('/collezione', { cookie })
+    const row = await getSeries(db, userId, past)
+    expect(row!.last_released_number).toBeGreaterThan(60)
+    expect(row!.anchor_on).toBe('2020-01-10')
+  })
+
+  it('gives a private calendar address that lists the next number until it is bought', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { lastReleasedNumber: 482, releaseDay: 26, nextOn: '2099-01-26' }, userId)
+    expect(await (await get('/account', { cookie })).text()).toContain('Crea l&#39;indirizzo del calendario')
+
+    const made = await (await post('/account/calendario', {}, { cookie })).text()
+    const token = tokenIn(made)!
+    expect(made).toMatch(new RegExp(`webcal://[^"/]+/calendario/${token}\\.ics`))
+    expect(made).toContain('calendar.google.com/calendar/r?cid=webcal')
+    expect(await db.prepare('SELECT token_hash FROM calendar_token').first<{ token_hash: string }>()).not.toEqual({ token_hash: token })
+    expect(await (await get('/account', { cookie })).text()).toContain('Calendario attivo dal')
+
+    const ics = await get(`/calendario/${token}.ics`)
+    expect(ics.status).toBe(200)
+    expect(ics.headers.get('content-type')).toBe('text/calendar; charset=utf-8')
+    const body = await ics.text()
+    expect(body).toContain('SUMMARY:Passa in edicola: Dylan Dog n. 483')
+    expect(body).toContain('DTSTART;VALUE=DATE:20990126')
+
+    // Bought: the event moves to the next number.
+    await post(`/serie/${id}/numeri/483/versioni`, {}, { cookie })
+    const after = await (await get(`/calendario/${token}.ics`)).text()
+    expect(after).not.toContain('n. 483')
+    expect(after).toContain('SUMMARY:Passa in edicola: Dylan Dog n. 484')
+    expect(after).toContain('DTSTART;VALUE=DATE:20990226')
+  })
+
+  it('stops the old address when a new one is made, and refuses unknown ones', async () => {
+    const { cookie } = await signIn()
+    const first = tokenIn(await (await post('/account/calendario', {}, { cookie })).text())!
+    const second = tokenIn(await (await post('/account/calendario', {}, { cookie })).text())!
+    expect(second).not.toBe(first)
+    expect((await get(`/calendario/${first}.ics`)).status).toBe(404)
+    expect((await get(`/calendario/${second}.ics`)).status).toBe(200)
+    expect((await get('/calendario/nonesiste.ics')).status).toBe(404)
+    expect((await get(`/calendario/${second}`)).status).toBe(404)
+    expect((await post('/account/calendario', {})).status).toBe(303)
+  })
+})
+
 describe('account', () => {
   it('downloads a CSV with one row per version and neutralised formulas', async () => {
     const { id: userId, cookie } = await signIn()

@@ -1,4 +1,5 @@
 import type { T } from '../i18n'
+import { nextRelease } from '../lib/release'
 import type { SeriesRow } from '../services/collection'
 import { FREQUENCIES } from '../validation'
 import { frequencyLabel } from './labels'
@@ -15,6 +16,7 @@ type Props = {
 
 export function SeriesFormPage({ t, notice, series, others }: Props) {
   const action = series ? `/serie/${series.id}` : '/serie'
+  const next = series ? nextRelease(series) : null
   return (
     <AppLayout
       title={series ? t('Edit series') : t('New series')}
@@ -61,6 +63,13 @@ export function SeriesFormPage({ t, notice, series, others }: Props) {
           <input class="input" id="lastReleasedNumber" name="lastReleasedNumber" type="number" inputmode="numeric" min={0} max={99999} value={series?.last_released_number ?? ''} aria-describedby="last-hint" />
           <p class="hint" id="last-hint">
             {t('It moves forward by itself when you mark a newer issue.')}
+          </p>
+        </div>
+        <div class="field">
+          <label for="nextOn">{t('Next issue expected on')}</label>
+          <input class="input" id="nextOn" name="nextOn" type="date" value={next?.on ?? ''} aria-describedby="nextOn-hint" />
+          <p class="hint" id="nextOn-hint">
+            {t('Worked out from the release day: move it if the publisher brings the issue forward or late, empty it to work it out again. For irregular series, set it yourself.')}
           </p>
         </div>
         {others.length > 0 && (

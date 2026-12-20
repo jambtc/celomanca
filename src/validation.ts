@@ -37,6 +37,8 @@ export const seriesSchema = z
     startNumber: z.preprocess((value) => (value === '' || value === undefined ? 1 : value), issueNumber),
     lastReleasedNumber: optional(issueNumber),
     previousSeriesId: optional(z.coerce.number().int().positive()),
+    /** Expected day of the next number; empty = from the release day. */
+    nextOn: optional(isoDate),
   })
   .refine((series) => series.lastReleasedNumber === undefined || series.lastReleasedNumber >= series.startNumber, {
     path: ['lastReleasedNumber'],

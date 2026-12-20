@@ -1,5 +1,6 @@
 import type { T } from '../i18n'
 import { urlKey } from '../lib/numbers'
+import { longDate, nextRelease } from '../lib/release'
 import type { Entry, SeriesRow, Summary } from '../services/collection'
 import { frequencyLabel } from './labels'
 import { AppLayout, type Notice } from './Layout'
@@ -14,9 +15,12 @@ type Props = {
   summary: Summary
   /** Thumbnails of the covers I photographed, per issue; the first one stands for the number. */
   photos: (entry: Entry) => string[]
+  /** Today in Italy, for the expected date of the next number. */
+  today: string
 }
 
-export function SeriesPage({ t, notice, series, previous, entries, summary, photos }: Props) {
+export function SeriesPage({ t, notice, series, previous, entries, summary, photos, today }: Props) {
+  const next = nextRelease(series)
   const base = `/serie/${series.id}`
   const missing = entries.filter((entry) => entry.state === 'missing')
   const thumbOf = (entry: Entry) => photos(entry)[0]
@@ -28,6 +32,12 @@ export function SeriesPage({ t, notice, series, previous, entries, summary, phot
         {[series.publisher, frequencyLabel(t, series.frequency)].filter(Boolean).join(' · ')}
         <br />
         {series.last_released_number === null ? t('Last issue released: not set yet.') : t('Last issue released: no. {n}', { n: series.last_released_number })}
+        {next && (
+          <>
+            <br />
+            <strong class="series-next">{t('Next issue: no. {n}, expected on {date}', { n: next.number, date: longDate(next.on, today) })}</strong>
+          </>
+        )}
         {previous && (
           <>
             <br />

@@ -43,6 +43,12 @@ export async function listSeriesWithSummary(db: D1Database, userId: number) {
   })
 }
 
+/** The date typed for the next number becomes the anchor; none = worked out from the release day. */
+function anchorOf(input: SeriesInput): [number | null, string | null] {
+  if (input.nextOn === undefined) return [null, null]
+  return [(input.lastReleasedNumber ?? input.startNumber - 1) + 1, input.nextOn]
+}
+
 export type SaveResult = { ok: true; id: number } | { ok: false; reason: 'duplicate' | 'limit' | 'invalid_previous' | 'not_found' }
 
 async function previousIsValid(db: D1Database, userId: number, previousId: number | undefined, selfId: number | null): Promise<boolean> {
@@ -59,8 +65,8 @@ export async function createSeries(db: D1Database, userId: number, input: Series
   try {
     const row = await db
       .prepare(
-        `INSERT INTO series (user_id, name, publisher, frequency, release_day, start_number, last_released_number, previous_series_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO series (user_id, name, publisher, frequency, release_day, start_number, last_released_number, previous_series_id, anchor_number, anchor_on, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       )
       .bind(
         userId,
@@ -71,6 +77,7 @@ export async function createSeries(db: D1Database, userId: number, input: Series
         input.startNumber,
         input.lastReleasedNumber ?? null,
         input.previousSeriesId ?? null,
+        ...anchorOf(input),
         now,
         now,
       )
@@ -88,7 +95,7 @@ export async function updateSeries(db: D1Database, userId: number, id: number, i
     const result = await db
       .prepare(
         `UPDATE series SET name = ?, publisher = ?, frequency = ?, release_day = ?, start_number = ?,
-           last_released_number = ?, previous_series_id = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+           last_released_number = ?, previous_series_id = ?, anchor_number = ?, anchor_on = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
       )
       .bind(
         input.name,
@@ -98,6 +105,7 @@ export async function updateSeries(db: D1Database, userId: number, id: number, i
         input.startNumber,
         input.lastReleasedNumber ?? null,
         input.previousSeriesId ?? null,
+        ...anchorOf(input),
         nowSeconds(),
         id,
         userId,

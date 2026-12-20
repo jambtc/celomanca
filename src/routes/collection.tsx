@@ -36,6 +36,9 @@ import {
   type PhotoSize,
 } from '../services/photos'
 import { clientEntries, lookup, lookupData, parseLookup, type OfflineData } from '../services/lookup'
+import { calendarLinks, calendarSince, catchUpReleases, createCalendarToken } from '../services/releases'
+import { dayInItaly } from '../lib/release'
+import { nowSeconds } from '../lib/db'
 import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
 import { deleteUser, findUserById, setPassword } from '../services/users'
@@ -93,11 +96,11 @@ function photosFor(versions: VersionRow[]): (entry: Entry) => string[] {
   return (entry) => (entry.issue ? (byIssue.get(entry.issue.id) ?? []).map((version) => photoUrl(version, 'thumb')) : [])
 }
 
-/** A day in Italy as YYYY-MM-DD; today by default, the purchase date of an issue bought at the newsstand. */
-function dayInItaly(date = new Date()): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(date)
-}
+/** Today in Italy: the purchase date of an issue bought at the newsstand, the day releases are counted to. */
 const todayInItaly = () => dayInItaly()
+
+/** Numbers whose expected day has come count as released before the collection is shown. */
+const catchUp = (c: Context<AppEnv>) => catchUpReleases(c.env.DB, me(c).id, todayInItaly())
 
 /** Numbers shown in the "still missing" row above the keypad. */
 export const MISSING_SHOWN = 6
@@ -110,8 +113,9 @@ function plausiblePurchaseDate(on: string): boolean {
 // Dashboard
 
 collectionRoutes.get('/collezione', async (c) => {
+  await catchUp(c)
   const items = await listSeriesWithSummary(c.env.DB, me(c).id)
-  return renderPage(c, <CollectionPage t={t} notice={noticeFrom(c, t)} items={items} />)
+  return renderPage(c, <CollectionPage t={t} notice={noticeFrom(c, t)} items={items} today={todayInItaly()} />)
 })
 
 // Newsstand
@@ -125,6 +129,7 @@ collectionRoutes.get('/edicola', async (c) => {
 // Newsstand without network: the phone keeps this copy and queues purchases (public/js/sync.js).
 
 collectionRoutes.get('/edicola/dati', async (c) => {
+  await catchUp(c)
   const user = me(c)
   const [series, issues, versions] = await Promise.all([listSeries(c.env.DB, user.id), listAllIssues(c.env.DB, user.id), listAllVersions(c.env.DB, user.id)])
   const issuesBySeries = Map.groupBy(issues, (issue) => issue.series_id)
@@ -159,6 +164,7 @@ collectionRoutes.post('/edicola/acquisti', async (c) => {
 })
 
 collectionRoutes.get('/edicola/:id', async (c) => {
+  await catchUp(c)
   const series = await seriesParam(c)
   if (!series) return notFound(c)
   const [issues, versions, all] = await Promise.all([
@@ -197,6 +203,7 @@ collectionRoutes.post('/serie', async (c) => {
 })
 
 collectionRoutes.get('/serie/:id', async (c) => {
+  await catchUp(c)
   const series = await seriesParam(c)
   if (!series) return notFound(c)
   const [issues, versions, previous] = await Promise.all([
@@ -207,11 +214,21 @@ collectionRoutes.get('/serie/:id', async (c) => {
   const entries = computeEntries(series, issues)
   return renderPage(
     c,
-    <SeriesPage t={t} notice={noticeFrom(c, t)} series={series} previous={previous} entries={entries} summary={summarize(entries)} photos={photosFor(versions)} />,
+    <SeriesPage
+      t={t}
+      notice={noticeFrom(c, t)}
+      series={series}
+      previous={previous}
+      entries={entries}
+      summary={summarize(entries)}
+      photos={photosFor(versions)}
+      today={todayInItaly()}
+    />,
   )
 })
 
 collectionRoutes.get('/serie/:id/modifica', async (c) => {
+  await catchUp(c)
   const series = await seriesParam(c)
   if (!series) return notFound(c)
   const others = (await listSeries(c.env.DB, me(c).id)).filter((other) => other.id !== series.id)
@@ -402,7 +419,19 @@ collectionRoutes.get('/foto/:versionId/:size', async (c) => {
 
 // Account
 
-collectionRoutes.get('/account', (c) => renderPage(c, <AccountPage t={t} notice={noticeFrom(c, t)} email={me(c).email} />))
+collectionRoutes.get('/account', async (c) =>
+  renderPage(c, <AccountPage t={t} notice={noticeFrom(c, t)} email={me(c).email} calendarSince={await calendarSince(c.env.DB, me(c).id)} calendar={null} />),
+)
+
+/** A new calendar address, shown on this answer only: the old address stops working. */
+collectionRoutes.post('/account/calendario', async (c) => {
+  const token = await createCalendarToken(c.env.DB, me(c).id)
+  const links = calendarLinks(new URL(c.req.url).origin, token)
+  return renderPage(
+    c,
+    <AccountPage t={t} notice={{ kind: 'success', text: t('Calendar address ready: add it now, it will not be shown again.') }} email={me(c).email} calendarSince={nowSeconds()} calendar={links} />,
+  )
+})
 
 const fileDate = (date: Date) => date.toISOString().slice(0, 10)
 

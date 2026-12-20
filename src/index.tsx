@@ -6,6 +6,7 @@ import { translator } from './i18n'
 import { csrfProtection, noStore, securityHeaders } from './middleware/security'
 import { loadSession, requireUser } from './middleware/session'
 import { authRoutes } from './routes/auth'
+import { calendarRoutes } from './routes/calendar'
 import { collectionRoutes } from './routes/collection'
 import { renderPage } from './routes/helpers'
 import { publicRoutes } from './routes/public'
@@ -30,6 +31,7 @@ export function createApp() {
 
   app.route('/', publicRoutes)
   app.route('/', authRoutes)
+  app.route('/', calendarRoutes)
   app.route('/', collectionRoutes)
 
   app.notFound((c) => renderPage(c, <NotFoundPage t={t} />, 404))

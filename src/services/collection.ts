@@ -11,6 +11,9 @@ export type SeriesRow = {
   last_released_number: number | null
   followed: number
   previous_series_id: number | null
+  /** Expected release: number `anchor_number` on `anchor_on`; the next ones follow the frequency. */
+  anchor_number: number | null
+  anchor_on: string | null
   created_at: number
   updated_at: number
 }

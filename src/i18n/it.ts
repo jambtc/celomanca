@@ -249,6 +249,33 @@ export const it: Readonly<Record<string, string>> = {
   'All issues': 'Tutti i numeri',
   'with photo': 'con foto',
   'Cover price': 'Prezzo di copertina',
+  'Next issue: no. {n}, expected on {date}': 'Prossimo numero: n. {n}, previsto il {date}',
+  'no. {n} on {date}': 'n. {n} il {date}',
+  'Next issue expected on': 'Prossima uscita prevista',
+  'Worked out from the release day: move it if the publisher brings the issue forward or late, empty it to work it out again. For irregular series, set it yourself.':
+    "Calcolata dal giorno di uscita: spostala se l'editore anticipa o ritarda, svuotala per ricalcolarla. Per le serie irregolari mettila tu.",
+  'Go to the newsstand: {series} no. {n}': 'Passa in edicola: {series} n. {n}',
+  'Open Celomanca: {url}': 'Apri Celomanca: {url}',
+  'Celomanca: releases': 'Celomanca: uscite',
+  'Release calendar': 'Calendario delle uscite',
+  'Add it to the calendar on your phone: on the expected day of each followed series you find "Go to the newsstand", until you mark the issue as bought.':
+    'Aggiungilo al calendario del telefono: nel giorno previsto di ogni serie che segui trovi "Passa in edicola", finché non segni il numero come comprato.',
+  'Calendar address': 'Indirizzo del calendario',
+  'Keep it to yourself: whoever has it sees your series and their dates.': 'Tienilo per te: chi lo ha vede le tue serie e le loro date.',
+  'Add to iPhone': "Aggiungi all'iPhone",
+  'Add to Google': 'Aggiungi a Google',
+  'Google updates subscribed calendars every few hours: a bought issue may stay there until the next update.':
+    "Google aggiorna i calendari a cui sei abbonato ogni qualche ora: un numero comprato può restarci fino all'aggiornamento successivo.",
+  'Calendar active since {date}. The address is not shown again: if you lost it, make a new one and the old one stops working.':
+    "Calendario attivo dal {date}. L'indirizzo non si vede più: se l'hai perso, creane uno nuovo e il vecchio smette di funzionare.",
+  'Create the calendar address': "Crea l'indirizzo del calendario",
+  'Make a new address': 'Crea un nuovo indirizzo',
+  'Calendar address ready: add it now, it will not be shown again.': 'Indirizzo del calendario pronto: aggiungilo adesso, non verrà più mostrato.',
+  'If you create it, the address of your release calendar, only in a form that cannot be read back. The calendar holds series names, numbers and expected dates; whoever has the address can read it.':
+    "Se lo crei, l'indirizzo del tuo calendario delle uscite, solo in una forma che non si può rileggere. Il calendario contiene nomi delle serie, numeri e date previste; chi ha l'indirizzo può leggerlo.",
+  'If you add the release calendar to Google Calendar, Apple Calendar or another app, that service downloads it from Celomanca and keeps a copy under its own privacy terms.':
+    'Se aggiungi il calendario delle uscite a Google Calendar, al Calendario di Apple o a un\'altra app, quel servizio lo scarica da Celomanca e ne tiene una copia secondo la propria informativa.',
+  'Calendar address: until you make a new one or delete the account.': "Indirizzo del calendario: finché non ne crei uno nuovo o elimini l'account.",
   'Without a photo': 'Senza foto',
   'Every issue you have has its cover photo.': 'Tutti i numeri che hai hanno la foto della copertina.',
   'Issues without a photo: {n}': 'Numeri senza foto: {n}',
