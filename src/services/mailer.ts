@@ -21,7 +21,7 @@ export function mailReady(env: MailEnv): boolean {
 
 /**
  * Outgoing email: through Brevo, or to the log in local development (`EMAIL_DEV_LOG=1`).
- * Errors carry only the HTTP status, never the key or the message body.
+ * Errors carry the HTTP status and Brevo's own explanation, never the key or the email.
  */
 export async function sendMail(env: MailEnv, mail: Mail): Promise<void> {
   if (env.EMAIL_DEV_LOG === '1') {
@@ -43,6 +43,19 @@ export async function sendMail(env: MailEnv, mail: Mail): Promise<void> {
     }),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   })
-  await response.body?.cancel()
-  if (!response.ok) throw new MailNotSent(`email provider answered ${response.status}`)
+  if (response.ok) {
+    await response.body?.cancel()
+    return
+  }
+  throw new MailNotSent(`email provider answered ${response.status}: ${await providerReason(response)}`)
+}
+
+/** Brevo's `code` and `message` (e.g. key not found, IP not authorised), cut short. */
+async function providerReason(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { code?: unknown; message?: unknown }
+    return `${String(body.code ?? '')} ${String(body.message ?? '')}`.trim().slice(0, 200) || 'no details'
+  } catch {
+    return 'no details'
+  }
 }

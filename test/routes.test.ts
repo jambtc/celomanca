@@ -136,6 +136,25 @@ describe('signup and email confirmation', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM user').first<{ n: number }>()).toEqual({ n: 0 })
   })
 
+  it('answers "emails unavailable" when the provider refuses, for new and known addresses alike', async () => {
+    env.EMAIL_DEV_LOG = undefined
+    env.BREVO_API_KEY = 'test-key'
+    env.MAIL_FROM = 'no-reply@example.com'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"code":"unauthorized"}', { status: 401 })))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const attempt of [1, 2]) {
+        const response = await post('/registrati', { email: 'a@example.com', password: PASSWORD, privacy: '1' })
+        expect(response.status, `attempt ${attempt}`).toBe(503)
+        expect(await response.text()).toContain('Al momento non riusciamo a inviare email')
+      }
+      expect(String(error.mock.calls[0]?.[1])).toContain('401')
+    } finally {
+      vi.unstubAllGlobals()
+      error.mockRestore()
+    }
+  })
+
   it('stops after too many attempts', async () => {
     env.SIGNUP_RATE_LIMITER = { limit: async () => ({ success: false }) }
     expect((await post('/registrati', { email: 'a@example.com', password: PASSWORD, privacy: '1' })).status).toBe(429)

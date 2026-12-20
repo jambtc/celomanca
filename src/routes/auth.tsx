@@ -20,6 +20,17 @@ const typedEmail = (fields: Record<string, string>) => (fields.email ?? '').trim
 const origin = (c: Context<AppEnv>) => new URL(c.req.url).origin
 const mailUnavailable = (): Notice => ({ kind: 'danger', text: t('Emails cannot be sent right now. Try again later.') })
 
+/** Runs a send; a provider failure is logged and reported as false instead of a 500 page. */
+async function delivered(send: () => Promise<void>): Promise<boolean> {
+  try {
+    await send()
+    return true
+  } catch (error) {
+    console.error('email not sent', error)
+    return false
+  }
+}
+
 function mailText(lines: string[]): string {
   return [...lines, '', t('Celomanca')].join('\n')
 }
@@ -97,9 +108,13 @@ authRoutes.post('/registrati', async (c) => {
   if (!mailReady(c.env)) return renderPage(c, <SignupPage t={t} notice={mailUnavailable()} email={email} />, 503)
 
   // Same page whether the address is new or not: the page never says who has an account.
+  // Both cases send an email, so a provider failure gives the same answer for both too.
   const result = await createUser(c.env.DB, parsed.data.email, parsed.data.password)
-  if (result.ok) await sendVerifyMail(c, parsed.data.email, await issueToken(c.env.DB, result.id, 'verify_email'))
-  else await sendAlreadyRegisteredMail(c, parsed.data.email)
+  const sent = await delivered(async () => {
+    if (result.ok) await sendVerifyMail(c, parsed.data.email, await issueToken(c.env.DB, result.id, 'verify_email'))
+    else await sendAlreadyRegisteredMail(c, parsed.data.email)
+  })
+  if (!sent) return renderPage(c, <SignupPage t={t} notice={mailUnavailable()} email={email} />, 503)
   return renderPage(c, <CheckEmailPage t={t} notice={null} />)
 })
 
@@ -129,7 +144,8 @@ authRoutes.post('/email/invia', async (c) => {
   const parsed = emailSchema.safeParse(await formFields(c))
   if (parsed.success) {
     const user = await findUserByEmail(c.env.DB, parsed.data.email)
-    if (user && user.email_verified_at === null) await sendVerifyMail(c, user.email, await issueToken(c.env.DB, user.id, 'verify_email'))
+    // Failure only logged: the answer must not depend on whether the address has an account.
+    if (user && user.email_verified_at === null) await delivered(async () => sendVerifyMail(c, user.email, await issueToken(c.env.DB, user.id, 'verify_email')))
   }
   return renderPage(c, <CheckEmailPage t={t} notice={null} />)
 })
@@ -181,7 +197,8 @@ authRoutes.post('/password/dimenticata', async (c) => {
     return renderPage(c, <CheckEmailPage t={t} notice={null} />)
   }
   const user = await findUserByEmail(c.env.DB, parsed.data.email)
-  if (user) await sendResetMail(c, user.email, await issueToken(c.env.DB, user.id, 'reset_password'))
+  // Failure only logged: the answer must not depend on whether the address has an account.
+  if (user) await delivered(async () => sendResetMail(c, user.email, await issueToken(c.env.DB, user.id, 'reset_password')))
   return renderPage(c, <CheckEmailPage t={t} notice={null} />)
 })
 

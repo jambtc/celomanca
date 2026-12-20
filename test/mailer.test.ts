@@ -39,12 +39,18 @@ describe('sendMail', () => {
     })
   })
 
-  it('fails with the status only when Brevo refuses', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"Key not found"}', { status: 401 })))
+  it("fails with the status and Brevo's reason when Brevo refuses", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"code":"unauthorized","message":"Key not found"}', { status: 401 })))
     const error = await sendMail(brevo, mail).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(MailNotSent)
-    expect(String(error)).toContain('401')
+    expect(String(error)).toContain('401: unauthorized Key not found')
     expect(String(error)).not.toContain('test-key')
+    expect(String(error)).not.toContain('reader@example.com')
+  })
+
+  it('copes with a refusal that is not JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502 })))
+    expect(String(await sendMail(brevo, mail).catch((e: unknown) => e))).toContain('502: no details')
   })
 
   it('refuses to send without configuration', async () => {
