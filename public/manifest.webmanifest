@@ -3,7 +3,7 @@
   "short_name": "Celomanca",
   "description": "I miei fumetti: ce l'ho o mi manca.",
   "lang": "it",
-  "start_url": "/collezione",
+  "start_url": "/edicola",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

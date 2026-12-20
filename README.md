@@ -10,6 +10,9 @@ I fumetti da edicola: ce l'ho o mi manca. PWA su Cloudflare Workers + D1, un acc
 - Email (conferma dell'indirizzo, recupero password) tramite l'API di [Brevo](https://www.brevo.com).
 - Account con email e password: PBKDF2-SHA256, sessioni in cookie `__Host-` salvate come hash,
   conferma dell'email e recupero password con link monouso, rate limiting di Cloudflare.
+- Uso senza rete: service worker (`public/sw.js`) e copia delle serie seguite nel `localStorage`.
+  Gli acquisti fatti offline restano in coda sul telefono e partono al ritorno della rete;
+  ognuno ha un identificativo, così un invio ripetuto non crea doppioni.
 
 ## Sviluppo locale
 

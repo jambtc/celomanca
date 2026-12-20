@@ -1,14 +1,16 @@
 import type { T } from '../i18n'
-import { formatKey, urlKey } from '../lib/numbers'
+import { formatKey, urlKey, type IssueKey } from '../lib/numbers'
+import type { EntryState } from '../services/collection'
 import { scriptJson, type LookupAnswer, type LookupData } from '../services/lookup'
-import { stateLabel } from './marks'
+import { NumberMark, stateLabel } from './marks'
 
 type KeypadProps = {
   t: T
   action: string
   seriesName: string
   value: string
-  data: LookupData
+  /** The list for /js/keypad.js; null when another script brings its own (offline newsstand). */
+  data: LookupData | null
 }
 
 /**
@@ -19,7 +21,7 @@ export function Keypad({ t, action, seriesName, value, data }: KeypadProps) {
   const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
   return (
     <>
-      <form class="lookup" method="get" action={action} data-lookup="lookup-data" data-answer="lookup-answer">
+      <form class="lookup" method="get" action={action} data-lookup={data ? 'lookup-data' : undefined} data-answer="lookup-answer">
         <div class="lookup-display">
           <span class="series-tag">{seriesName}</span>
           <label class="visually-hidden" for="lookup-n">
@@ -47,8 +49,39 @@ export function Keypad({ t, action, seriesName, value, data }: KeypadProps) {
           </button>
         </div>
       </form>
-      <script type="application/json" id="lookup-data" dangerouslySetInnerHTML={{ __html: scriptJson(data) }}></script>
+      {data && <script type="application/json" id="lookup-data" dangerouslySetInnerHTML={{ __html: scriptJson(data) }}></script>}
     </>
+  )
+}
+
+type MissingRowProps = {
+  t: T
+  missing: { shown: (IssueKey & { state: EntryState })[]; earlier: number }
+  /** Where the full list is (the series page). */
+  href: string
+}
+
+/** "Still missing" above the keypad: the latest missing numbers, underlined in red as in the notebook. */
+export function MissingRow({ t, missing, href }: MissingRowProps) {
+  if (missing.shown.length === 0) {
+    return (
+      <p class="missing-row" id="missing-row">
+        <span class="missing-label">{t('Nothing missing in this series.')}</span>
+      </p>
+    )
+  }
+  return (
+    <p class="missing-row" id="missing-row">
+      <span class="missing-label">{t('Still missing:')}</span>
+      {missing.shown.map((entry) => (
+        <NumberMark t={t} entry={entry} />
+      ))}
+      {missing.earlier > 0 && (
+        <a class="missing-earlier" href={href}>
+          {t('and {n} earlier', { n: missing.earlier })}
+        </a>
+      )}
+    </p>
   )
 }
 

@@ -10,8 +10,11 @@ export const loadSession = createMiddleware<AppEnv>(async (c, next) => {
   await next()
 })
 
-/** Pages of the collection: anonymous visitors go to the sign-in page. */
+/** Pages of the collection: anonymous visitors go to the sign-in page; scripts asking for JSON get 401. */
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
-  if (!c.get('user')) return c.redirect('/accedi', 303)
+  if (!c.get('user')) {
+    if (c.req.header('accept')?.includes('application/json')) return c.json({ error: 'signed_out' }, 401)
+    return c.redirect('/accedi', 303)
+  }
   await next()
 })

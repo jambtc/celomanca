@@ -24,8 +24,11 @@ export const securityHeaders = secureHeaders({
 /** CSRF: rejects state-changing requests whose Origin is not this site. */
 export const csrfProtection = csrf()
 
-/** Pages carry the collection: never kept by shared caches. */
+/** Pages carry the collection: never kept by caches, unless a page without personal data says otherwise. */
 export const noStore = createMiddleware(async (c, next) => {
   await next()
-  c.header('Cache-Control', 'no-store')
+  if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store')
 })
+
+/** Sent when signing out or deleting the account: the browser drops the offline copy and its caches. */
+export const CLEAR_SITE_DATA = '"cache", "storage"'

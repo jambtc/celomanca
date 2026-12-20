@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/index'
+import { getSeries } from '../src/services/series'
 import { createTestD1 } from './helpers/d1'
 import { addSeries, addUser } from './helpers/fixtures'
 
@@ -344,6 +345,112 @@ describe('newsstand', () => {
     const { id: userId, cookie } = await signIn()
     const id = await addSeries(db, {}, userId)
     expect((await get('/edicola', { cookie })).headers.get('location')).toBe(`/edicola/${id}`)
+  })
+
+  it('lists the latest missing numbers above the keypad', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { startNumber: 1, lastReleasedNumber: 10 }, userId)
+    await post(`/serie/${id}/numeri`, { numbers: '1-8', action: 'owned' }, { cookie })
+    const body = await (await get(`/edicola/${id}`, { cookie })).text()
+    expect(body).toContain('Ti mancano:')
+    expect(body).toMatch(/num num-missing">9<span class="visually-hidden">: Manca<\/span><\/span><span class="num num-missing">10/)
+    await post(`/serie/${id}/numeri`, { numbers: '9-10', action: 'owned' }, { cookie })
+    expect(await (await get(`/edicola/${id}`, { cookie })).text()).toContain('Non ti manca nessun numero di questa serie.')
+  })
+})
+
+describe('newsstand offline', () => {
+  const getJson = (path: string, cookie?: string) => app.request(`${LOCAL}${path}`, { headers: { Accept: 'application/json', ...(cookie ? { Cookie: cookie } : {}) } }, env)
+  const purchase = (fields: Record<string, string>, cookie: string, origin?: string) =>
+    post('/edicola/acquisti', { key: '481', ref: '0f8fad5b-d9cb-469f-a165-70867728950e', on: '2026-12-20', ...fields }, { cookie, origin })
+  const versions = async () => (await db.prepare('SELECT COUNT(*) AS n FROM issue_version').first<{ n: number }>())?.n
+
+  it('serves the offline page to anyone, without personal data, and lets it be cached', async () => {
+    const { id: userId, cookie } = await signIn()
+    await addSeries(db, { name: 'Serie segreta' }, userId)
+    const response = await get('/senza-rete', { cookie })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-cache')
+    const body = await response.text()
+    expect(body).toContain('id="offline-text"')
+    expect(body).not.toContain('Serie segreta')
+    expect((await get('/senza-rete')).status).toBe(200)
+    expect((await get('/collezione', { cookie })).headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('gives the phone a copy of my followed series only', async () => {
+    const other = await addUser(db, 'other@example.com')
+    await addSeries(db, { name: 'Loro' }, other)
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { startNumber: 480, lastReleasedNumber: 482 }, userId)
+    const archived = await addSeries(db, { name: 'Archiviata' }, userId)
+    await post(`/serie/${archived}/segui`, { followed: '0' }, { cookie })
+    await post(`/serie/${id}/numeri/481/versioni`, { label: 'Copertina A' }, { cookie })
+    await post(`/serie/${id}/numeri`, { numbers: '418 bis', action: 'missing' }, { cookie })
+
+    const response = await getJson('/edicola/dati', cookie)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const data = (await response.json()) as { format: number; user: number; series: { id: number; name: string; start: number; last: number; entries: Record<string, unknown> }[] }
+    expect(data.format).toBe(1)
+    expect(data.user).toBe(userId)
+    expect(data.series.map((series) => series.name)).toEqual(['Dylan Dog'])
+    expect(data.series[0]).toMatchObject({ id, start: 480, last: 482 })
+    expect(data.series[0]!.entries).toEqual({
+      '480': { s: 'm', v: [] },
+      '481': { s: 'o', v: ['Copertina A'] },
+      '482': { s: 'm', v: [] },
+      '418-bis': { s: 'm', v: [] },
+    })
+  })
+
+  it('answers 401 to scripts and redirects pages when signed out', async () => {
+    expect((await getJson('/edicola/dati')).status).toBe(401)
+    expect((await get('/edicola/dati')).status).toBe(303)
+    const anonymous = await app.request(
+      `${LOCAL}/edicola/acquisti`,
+      { method: 'POST', body: new URLSearchParams({ series: '1' }), headers: { Origin: LOCAL, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' } },
+      env,
+    )
+    expect(anonymous.status).toBe(401)
+  })
+
+  it('records a queued purchase once, with the day it was made, however often it arrives', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { lastReleasedNumber: 480 }, userId)
+    for (const attempt of [1, 2, 3]) expect((await purchase({ series: String(id) }, cookie)).status, `attempt ${attempt}`).toBe(200)
+    expect(await versions()).toBe(1)
+    const row = await db.prepare('SELECT purchased_on, client_ref FROM issue_version').first<{ purchased_on: string; client_ref: string }>()
+    expect(row).toEqual({ purchased_on: '2026-12-20', client_ref: '0f8fad5b-d9cb-469f-a165-70867728950e' })
+    expect((await getSeries(db, userId, id))?.last_released_number).toBe(481)
+    // Another purchase of the same issue (a second cover) is a second version.
+    expect((await purchase({ series: String(id), ref: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed' }, cookie)).status).toBe(200)
+    expect(await versions()).toBe(2)
+  })
+
+  it("refuses another user's series, bad input and other sites", async () => {
+    const other = await addUser(db, 'other@example.com')
+    const theirs = await addSeries(db, { name: 'Loro' }, other)
+    const { id: userId, cookie } = await signIn()
+    const id = String(await addSeries(db, {}, userId))
+    expect((await purchase({ series: String(theirs) }, cookie)).status).toBe(404)
+    expect((await purchase({ series: id, ref: 'not-a-uuid' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: id, key: '481 bis' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: id, key: '' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: id, on: '2999-01-01' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: id, on: '1999-12-31' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: id, on: '20-12-2026' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: 'x' }, cookie)).status).toBe(400)
+    expect((await purchase({ series: id }, cookie, 'https://evil.example')).status).toBe(403)
+    expect(await versions()).toBe(0)
+  })
+
+  it('tells the browser to drop the offline copy when signing out or deleting the account', async () => {
+    const { cookie } = await signIn()
+    expect((await post('/esci', {}, { cookie })).headers.get('clear-site-data')).toBe('"cache", "storage"')
+    const again = await signIn('again@example.com')
+    const deleted = await post('/account/elimina', { password: PASSWORD, confirm: '1' }, { cookie: again.cookie })
+    expect(deleted.headers.get('location')).toBe('/?msg=account_deleted')
+    expect(deleted.headers.get('clear-site-data')).toBe('"cache", "storage"')
   })
 })
 

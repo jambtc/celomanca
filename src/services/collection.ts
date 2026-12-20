@@ -62,6 +62,13 @@ export function computeEntries(series: Pick<SeriesRow, 'start_number' | 'last_re
   return entries.sort(compareKeys)
 }
 
+/** The latest missing numbers (oldest first) for the "still missing" row, and how many come before them. */
+export function latestMissing<E extends IssueKey & { state: EntryState }>(entries: E[], limit: number): { shown: E[]; earlier: number } {
+  const missing = entries.filter((entry) => entry.state === 'missing')
+  const shown = missing.slice(-limit)
+  return { shown, earlier: missing.length - shown.length }
+}
+
 export function summarize(entries: Entry[]): Summary {
   const summary: Summary = { owned: 0, missing: 0, skipped: 0 }
   for (const entry of entries) summary[entry.state]++

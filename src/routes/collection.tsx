@@ -5,14 +5,15 @@ import { translator } from '../i18n'
 import { verifyPassword } from '../lib/crypto'
 import { formatKey, parseIssueList, parseUrlKey, urlKey, type IssueKey } from '../lib/numbers'
 import { underLimit } from '../lib/rateLimit'
-import { computeEntries, stateOf, summarize, type Entry, type SeriesRow } from '../services/collection'
+import { CLEAR_SITE_DATA } from '../middleware/security'
+import { computeEntries, latestMissing, stateOf, summarize, type Entry, type SeriesRow } from '../services/collection'
 import { collectionCsv, collectionJson, loadCollection } from '../services/export'
-import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, listSeriesVersions, updateIssue, type VersionRow } from '../services/issues'
-import { lookup, lookupData, parseLookup } from '../services/lookup'
-import { createSeries, deleteSeries, getSeries, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
+import { addVersion, applyBulk, deleteIssue, deleteVersion, getIssue, listAllVersions, listSeriesVersions, updateIssue, type VersionRow } from '../services/issues'
+import { clientEntries, lookup, lookupData, parseLookup, type OfflineData } from '../services/lookup'
+import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
 import { deleteUser, findUserById, setPassword } from '../services/users'
-import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, seriesSchema, versionSchema } from '../validation'
+import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
 import { AccountPage } from '../views/AccountPage'
 import { CollectionPage } from '../views/CollectionPage'
 import { EdicolaIndexPage, EdicolaSeriesPage } from '../views/EdicolaPages'
@@ -55,9 +56,18 @@ function labelsFor(versions: VersionRow[]): (entry: Entry) => string[] {
   }
 }
 
-/** Today in Italy, as the purchase date of an issue bought at the newsstand. */
-function todayInItaly(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date())
+/** A day in Italy as YYYY-MM-DD; today by default, the purchase date of an issue bought at the newsstand. */
+function dayInItaly(date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(date)
+}
+const todayInItaly = () => dayInItaly()
+
+/** Numbers shown in the "still missing" row above the keypad. */
+export const MISSING_SHOWN = 6
+
+/** A date sent by the phone: not before 2000, not after tomorrow (a phone clock a little ahead). */
+function plausiblePurchaseDate(on: string): boolean {
+  return on >= '2000-01-01' && on <= dayInItaly(new Date(Date.now() + 86_400_000))
 }
 
 // Dashboard
@@ -75,6 +85,41 @@ collectionRoutes.get('/edicola', async (c) => {
   return renderPage(c, <EdicolaIndexPage t={t} notice={noticeFrom(c, t)} series={series} />)
 })
 
+// Newsstand without network: the phone keeps this copy and queues purchases (public/js/sync.js).
+
+collectionRoutes.get('/edicola/dati', async (c) => {
+  const user = me(c)
+  const [series, issues, versions] = await Promise.all([listSeries(c.env.DB, user.id), listAllIssues(c.env.DB, user.id), listAllVersions(c.env.DB, user.id)])
+  const issuesBySeries = Map.groupBy(issues, (issue) => issue.series_id)
+  const labels = labelsFor(versions)
+  const data: OfflineData = {
+    format: 1,
+    user: user.id,
+    at: new Date().toISOString(),
+    series: series
+      .filter((row) => row.followed)
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        start: row.start_number,
+        last: row.last_released_number,
+        entries: clientEntries(computeEntries(row, issuesBySeries.get(row.id) ?? []), labels),
+      })),
+  }
+  return c.json(data)
+})
+
+/** A purchase queued offline. Idempotent on `ref`; JSON answers for the sync script. */
+collectionRoutes.post('/edicola/acquisti', async (c) => {
+  const parsed = purchaseSchema.safeParse(await formFields(c))
+  const key = parsed.success ? parseUrlKey(parsed.data.key) : null
+  if (!parsed.success || !key || !plausiblePurchaseDate(parsed.data.on)) return c.json({ error: 'invalid' }, 400)
+  const series = await getSeries(c.env.DB, me(c).id, parsed.data.series)
+  if (!series) return c.json({ error: 'not_found' }, 404)
+  const result = await addVersion(c.env.DB, series.id, key, { purchasedOn: parsed.data.on }, parsed.data.ref)
+  return result.ok ? c.json({ ok: true }) : c.json({ error: 'version_limit' }, 409)
+})
+
 collectionRoutes.get('/edicola/:id', async (c) => {
   const series = await seriesParam(c)
   if (!series) return notFound(c)
@@ -90,7 +135,11 @@ collectionRoutes.get('/edicola/:id', async (c) => {
   const key = parseLookup(value)
   const answer = key ? lookup(series, entries, key, labels) : null
   const data = lookupData(series, entries, labels, `/serie/${series.id}/numeri/`, keypadText(t))
-  return renderPage(c, <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} data={data} others={others} />)
+  const missing = latestMissing(entries, MISSING_SHOWN)
+  return renderPage(
+    c,
+    <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} data={data} others={others} missing={missing} />,
+  )
 })
 
 // Series
@@ -272,5 +321,6 @@ collectionRoutes.post('/account/elimina', async (c) => {
   if (check !== 'ok') return redirectWith(c, '/account', check === 'wrong' ? 'wrong_password' : 'slow_down')
   await deleteUser(c.env.DB, me(c).id)
   deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true })
+  c.header('Clear-Site-Data', CLEAR_SITE_DATA)
   return redirectWith(c, '/', 'account_deleted')
 })

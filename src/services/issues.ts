@@ -94,7 +94,11 @@ export async function getIssue(db: D1Database, seriesId: number, key: IssueKey):
   return { issue, versions: results }
 }
 
-export async function addVersion(db: D1Database, seriesId: number, key: IssueKey, input: VersionInput): Promise<{ ok: boolean }> {
+/**
+ * Adds a cover I own. With a clientRef (purchase queued offline) a repeated delivery records nothing
+ * new and still answers ok, so retries never create duplicates.
+ */
+export async function addVersion(db: D1Database, seriesId: number, key: IssueKey, input: VersionInput, clientRef: string | null = null): Promise<{ ok: boolean }> {
   const now = nowSeconds()
   const statements = [
     db
@@ -105,16 +109,26 @@ export async function addVersion(db: D1Database, seriesId: number, key: IssueKey
       .bind(seriesId, key.number, key.suffix, now, now),
     db
       .prepare(
-        `INSERT INTO issue_version (issue_id, label, purchased_on, price_cents, created_at)
-         SELECT i.id, ?, ?, ?, ? FROM issue i WHERE i.series_id = ? AND i.number = ? AND i.suffix = ?
-           AND (SELECT COUNT(*) FROM issue_version v WHERE v.issue_id = i.id) < ?`,
+        `INSERT INTO issue_version (issue_id, label, purchased_on, price_cents, client_ref, created_at)
+         SELECT i.id, ?, ?, ?, ?, ? FROM issue i WHERE i.series_id = ? AND i.number = ? AND i.suffix = ?
+           AND (SELECT COUNT(*) FROM issue_version v WHERE v.issue_id = i.id) < ?
+         ON CONFLICT (issue_id, client_ref) WHERE client_ref IS NOT NULL DO NOTHING`,
       )
-      .bind(input.label ?? null, input.purchasedOn ?? null, input.price ?? null, now, seriesId, key.number, key.suffix, MAX_VERSIONS_PER_ISSUE),
+      .bind(input.label ?? null, input.purchasedOn ?? null, input.price ?? null, clientRef, now, seriesId, key.number, key.suffix, MAX_VERSIONS_PER_ISSUE),
   ]
   const bump = bumpLastReleased(db, seriesId, [key], now)
   if (bump) statements.push(bump)
   const results = (await db.batch(statements)) as D1Result[]
-  return { ok: Number(results[1]?.meta.changes ?? 0) === 1 }
+  if (Number(results[1]?.meta.changes ?? 0) === 1) return { ok: true }
+  if (clientRef === null) return { ok: false }
+  const known = await db
+    .prepare(
+      `SELECT 1 FROM issue_version v JOIN issue i ON i.id = v.issue_id
+       WHERE i.series_id = ? AND i.number = ? AND i.suffix = ? AND v.client_ref = ?`,
+    )
+    .bind(seriesId, key.number, key.suffix, clientRef)
+    .first()
+  return { ok: known !== null }
 }
 
 /** Deletes a version only if it belongs to this issue of this series. */

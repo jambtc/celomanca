@@ -89,3 +89,12 @@ export const changePasswordSchema = z.object({ current: anyPassword, password: n
 export const deleteAccountSchema = z.object({ password: anyPassword, confirm: z.literal('1') })
 
 export const idParam = z.coerce.number().int().positive()
+
+/** A purchase queued on the phone at the newsstand and sent when the network is back. */
+export const purchaseSchema = z.object({
+  series: idParam,
+  key: z.string().trim().min(1).max(16),
+  // Random UUID made on the phone: makes a repeated delivery harmless.
+  ref: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+  on: isoDate,
+})

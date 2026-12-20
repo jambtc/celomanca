@@ -78,6 +78,16 @@ describe('versions', () => {
     expect((await getSeries(db, ME, dd))?.last_released_number).toBe(481)
   })
 
+  it('records a purchase with a client reference once, however often it is sent', async () => {
+    const ref = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    expect((await addVersion(db, dd, key(5), { purchasedOn: '2026-12-20' }, ref)).ok).toBe(true)
+    expect((await addVersion(db, dd, key(5), { purchasedOn: '2026-12-20' }, ref)).ok).toBe(true)
+    expect((await getIssue(db, dd, key(5))).versions).toHaveLength(1)
+    // The same reference on another issue is another purchase.
+    expect((await addVersion(db, dd, key(6), {}, ref)).ok).toBe(true)
+    expect((await getIssue(db, dd, key(6))).versions).toHaveLength(1)
+  })
+
   it(`stops at ${MAX_VERSIONS_PER_ISSUE} versions`, async () => {
     for (let i = 0; i < MAX_VERSIONS_PER_ISSUE; i++) expect((await addVersion(db, dd, key(1), {})).ok).toBe(true)
     expect((await addVersion(db, dd, key(1), {})).ok).toBe(false)

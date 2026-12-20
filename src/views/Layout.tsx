@@ -21,6 +21,7 @@ function Head({ title, t }: { title: string; t: T }) {
       <link rel="preload" href="/fonts/atkinson-hyperlegible-400-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
       <link rel="stylesheet" href="/vendor/tabler-icons/tabler-icons.min.css" />
       <link rel="stylesheet" href="/css/site.css" />
+      <script type="module" src="/js/sync.js"></script>
       <title>{`${title} · Celomanca`}</title>
     </head>
   )
@@ -107,7 +108,7 @@ export function AppLayout({ title, t, tab, notice, back, heading = true, scripts
   return (
     <html lang="it" class="no-js">
       <Head title={title} t={t} />
-      <body class="app">
+      <body class="app" data-signed-in="1">
         <div class="sheet">
           <header class="topline">
             <Wordmark />

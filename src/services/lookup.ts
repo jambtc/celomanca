@@ -50,6 +50,15 @@ export type LookupData = {
 
 const CODES: Record<EntryState, ClientEntry['s']> = { owned: 'o', missing: 'm', skipped: 'k' }
 
+/** Entries keyed by URL key ("481", "418-bis"), in the compact form the scripts read. */
+export function clientEntries(entries: Entry[], versionLabels: (entry: Entry) => string[]): Record<string, ClientEntry> {
+  const map: Record<string, ClientEntry> = {}
+  for (const entry of entries) {
+    map[urlKey(entry)] = { s: CODES[entry.state], v: entry.state === 'owned' ? versionLabels(entry) : [] }
+  }
+  return map
+}
+
 /** The same list for the keypad script, so the answer appears without a round trip. */
 export function lookupData(
   series: Pick<SeriesRow, 'start_number' | 'last_released_number'>,
@@ -58,12 +67,13 @@ export function lookupData(
   actionBase: string | null,
   text: Record<string, string>,
 ): LookupData {
-  const map: Record<string, ClientEntry> = {}
-  for (const entry of entries) {
-    map[urlKey(entry)] = { s: CODES[entry.state], v: entry.state === 'owned' ? versionLabels(entry) : [] }
-  }
-  return { start: series.start_number, last: series.last_released_number, entries: map, actionBase, text }
+  return { start: series.start_number, last: series.last_released_number, entries: clientEntries(entries, versionLabels), actionBase, text }
 }
+
+export type OfflineSeries = { id: number; name: string; start: number; last: number | null; entries: Record<string, ClientEntry> }
+
+/** What the phone keeps for the newsstand without network: followed series only. */
+export type OfflineData = { format: 1; user: number; at: string; series: OfflineSeries[] }
 
 /** JSON safe to place inside a <script type="application/json"> element. */
 export function scriptJson(value: unknown): string {

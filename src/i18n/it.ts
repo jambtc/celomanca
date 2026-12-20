@@ -98,6 +98,18 @@ export const it: Readonly<Record<string, string>> = {
   'Save the new password': 'Salva la nuova password',
   'Ask for a new link': 'Chiedi un nuovo link',
 
+  // Newsstand: still missing, offline
+  'Still missing:': 'Ti mancano:',
+  'Nothing missing in this series.': 'Non ti manca nessun numero di questa serie.',
+  'and {n} earlier': 'e altri {n} prima',
+  'Saved list on this phone, updated on {day} at {time}.': 'Lista salvata sul telefono, aggiornata il {day} alle {time}.',
+  '1 purchase waiting: it is sent as soon as the network is back.': '1 acquisto in attesa: parte appena torna la rete.',
+  '{n} purchases waiting: they are sent as soon as the network is back.': '{n} acquisti in attesa: partono appena torna la rete.',
+  'waiting to be sent': 'in attesa di invio',
+  'No followed series in the copy on this phone.': 'Nella copia sul telefono non ci sono serie seguite.',
+  'This phone has no copy of your list yet. Open Celomanca once with the network: from then on the newsstand works offline too.':
+    "Su questo telefono non c'è ancora una copia della tua lista. Apri Celomanca una volta con la rete: da quel momento l'edicola funziona anche senza.",
+
   // Privacy
   'Privacy notice': 'Informativa privacy',
   'to be completed': 'da completare',

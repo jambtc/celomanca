@@ -4,6 +4,7 @@ import type { AppEnv } from '../env'
 import { translator } from '../i18n'
 import { burnPasswordCheck, verifyPassword } from '../lib/crypto'
 import { underLimit } from '../lib/rateLimit'
+import { CLEAR_SITE_DATA } from '../middleware/security'
 import { mailReady, sendMail } from '../services/mailer'
 import { destroySession, SESSION_COOKIE } from '../services/session'
 import { consumeToken, issueToken, tokenIsValid } from '../services/tokens'
@@ -179,6 +180,7 @@ authRoutes.post('/esci', async (c) => {
   const token = getCookie(c, SESSION_COOKIE)
   if (token) await destroySession(c.env.DB, token)
   deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true })
+  c.header('Clear-Site-Data', CLEAR_SITE_DATA)
   return redirectWith(c, '/', 'signed_out')
 })
 
