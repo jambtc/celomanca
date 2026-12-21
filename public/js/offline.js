@@ -1,7 +1,10 @@
 // The newsstand without network: series, keypad and answer from the copy kept on this phone.
-// "L'ho comprato" joins the queue in sync.js and is sent when the network is back.
-import { actionButton, bindKeys, fill, parseKey, showAnswer, showMissing, urlKey, withQueued } from './core.js'
-import { enqueue, flush, loadData, loadQueue, refresh } from './sync.js'
+// "L'ho comprato" joins the queue in sync.js and is sent when the network is back; its cover photo
+// can be taken here too and waits on the phone (photo-queue.js) until that purchase has arrived.
+import { actionButton, bindKeys, displayKey, fill, icon, parseKey, showAnswer, showMissing, urlKey, withQueued } from './core.js'
+import { startPhoto } from './photo.js'
+import { countPhotos, photoId, queuedPhotos, queuePhoto } from './photo-queue.js'
+import { enqueue, flushAll, loadData, loadQueue, refresh } from './sync.js'
 
 document.documentElement.classList.remove('no-js')
 
@@ -19,10 +22,16 @@ const form = lookup.querySelector('form.lookup')
 const input = form.querySelector('input[name="n"]')
 const tag = form.querySelector('.series-tag')
 const back = $('offline-back')
+const photoSection = $('offline-photo')
+const photoSubject = $('offline-photo-subject')
+const photoBack = $('offline-photo-back')
+const photoData = JSON.parse($('photo-data').textContent)
 const locale = document.documentElement.lang || 'it'
 
 let data = null
 let current = null
+// The purchase whose photo is being taken, and the number to show again afterwards.
+let photoFor = null
 
 const view = () => withQueued(current, loadQueue())
 
@@ -38,8 +47,48 @@ function showStatus() {
   const waiting = loadQueue().length
   if (waiting === 1) lines.push(text.pendingOne)
   else if (waiting > 1) lines.push(fill(text.pendingMany, { n: waiting }))
-  status.querySelector('span').textContent = lines.join(' ')
+  const span = status.querySelector('span')
+  span.textContent = lines.join(' ')
   status.hidden = false
+  countPhotos(data.user).then((photos) => {
+    if (photos === 0) return
+    span.textContent = [...lines, photos === 1 ? text.photoPendingOne : fill(text.photoPendingMany, { n: photos })].join(' ')
+  })
+}
+
+/** The last purchase of this number still waiting on the phone: its photo can be taken. */
+function queuedPurchase(key) {
+  const wanted = urlKey(key)
+  return loadQueue().filter((item) => item.series === current.id && item.key === wanted).at(-1) ?? null
+}
+
+/** The answer for a number, with "Add the photo" while its purchase waits on the phone. */
+function answerFor(key) {
+  showAnswer(answer, text, view(), key, action)
+  const purchase = key ? queuedPurchase(key) : null
+  if (!purchase) return
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'btn btn-big btn-primary'
+  const label = document.createTextNode(text.addPhoto)
+  button.append(icon('ti-camera'), label)
+  button.addEventListener('click', () => openPhoto(purchase, key))
+  // The next step after buying it: above "Add version".
+  answer.insertBefore(button, answer.querySelector('button'))
+  queuedPhotos().then((photos) => {
+    if (photos.some((photo) => photo.id === photoId({ kind: 'purchase', ref: purchase.ref }))) label.textContent = text.changePhoto
+  })
+}
+
+async function sendNow() {
+  // The page may be here because the network was slow, not absent: try at once.
+  if (!navigator.onLine) return
+  const { sent } = await flushAll()
+  if (sent > 0 && (await refresh())) {
+    data = loadData()
+    current = data.series.find((series) => series.id === current.id) ?? current
+  }
+  showStatus()
 }
 
 function action(key, state) {
@@ -47,18 +96,43 @@ function action(key, state) {
   button.type = 'button'
   button.addEventListener('click', async () => {
     if (!enqueue(data.user, current.id, urlKey(key))) return
-    showAnswer(answer, text, view(), key, action)
+    answerFor(key)
     showMissing(row, text, view(), MISSING_SHOWN)
     showStatus()
-    // The page may be here because the network was slow, not absent: try at once.
-    if (navigator.onLine && (await flush()) > 0 && (await refresh())) {
-      data = loadData()
-      current = data.series.find((series) => series.id === current.id) ?? current
-      showStatus()
-    }
+    await sendNow()
   })
   return button
 }
+
+function openPhoto(purchase, key) {
+  photoFor = { purchase, key }
+  lookup.hidden = true
+  photoSection.hidden = false
+  photoSubject.textContent = fill(text.photoSubject, { series: current.name, number: displayKey(key) })
+  editor.reset({ title: '', price: '' })
+  window.scrollTo(0, 0)
+}
+
+function closePhoto() {
+  if (!photoFor) return
+  const { key } = photoFor
+  photoFor = null
+  editor.reset()
+  photoSection.hidden = true
+  lookup.hidden = false
+  answerFor(key)
+  showStatus()
+}
+
+async function keepPhoto(photo, say) {
+  const { purchase } = photoFor
+  const result = await queuePhoto({ kind: 'purchase', user: data.user, series: purchase.series, key: purchase.key, ref: purchase.ref, ...photo })
+  if (result !== 'queued') return say(result === 'full' ? photoData.text.queueFull : photoData.text.failed, true)
+  closePhoto()
+  await sendNow()
+}
+
+const editor = startPhoto({ data: photoData, send: keepPhoto })
 
 function openSeries(series, value) {
   current = series
@@ -70,7 +144,7 @@ function openSeries(series, value) {
   showMissing(row, text, view(), MISSING_SHOWN)
   input.value = value
   const key = parseKey(value)
-  if (key) showAnswer(answer, text, view(), key, action)
+  if (key) answerFor(key)
 }
 
 function showPicker() {
@@ -114,13 +188,17 @@ bindKeys(form, input)
 form.addEventListener('submit', (event) => {
   event.preventDefault()
   if (!current) return
-  showAnswer(answer, text, view(), parseKey(input.value), action)
+  answerFor(parseKey(input.value))
   history.replaceState(null, '', `/edicola/${current.id}?n=${encodeURIComponent(input.value.trim())}`)
 })
 back.addEventListener('click', (event) => {
   event.preventDefault()
   history.replaceState(null, '', '/edicola')
   showPicker()
+})
+photoBack.addEventListener('click', (event) => {
+  event.preventDefault()
+  closePhoto()
 })
 
 start()

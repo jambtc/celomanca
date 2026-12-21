@@ -1,15 +1,17 @@
 // Photo of a cover, all on the phone: open the photo (turned the right way up), find the four corners
 // (draggable onto the edges), stand the cover upright, read its title and price, straighten, reduce to
-// cover and thumbnail, send only those two with the title and price as written in the fields.
-// Re-encoding drops the EXIF data (position included); the original never leaves the phone.
+// cover and thumbnail, hand only those two to the page with the title and price as written in the
+// fields. Re-encoding drops the EXIF data (position included); the original never leaves the phone.
+// The page decides where they go (photo-page.js sends them, offline.js queues them): startPhoto().
 
 import { el } from './core.js'
 import { coverSize, fitLongSide, startCorners, straighten } from './photo-core.js'
 import { detectCorners, orderCorners } from './photo-detect.js'
 import { readCover } from './photo-read.js'
 
-const data = JSON.parse(document.getElementById('photo-data').textContent)
-const text = data.text
+let data = null
+let text = null
+let send = null
 const $ = (id) => document.getElementById(id)
 const pick = $('photo-pick')
 const edit = $('photo-edit')
@@ -126,7 +128,8 @@ async function read() {
     if (found.price && !priceField.value.trim()) priceField.value = found.price
     readStatus.textContent = found.title || found.price ? text.readDone : text.readNothing
   } catch {
-    if (id === reading) readStatus.textContent = text.readNothing
+    // Without network the reader may not be on the phone yet.
+    if (id === reading) readStatus.textContent = navigator.onLine ? text.readNothing : text.readOffline
   }
 }
 
@@ -289,29 +292,9 @@ async function save() {
       say(text.tooBig, true)
       return
     }
-    say(text.sending)
     const extension = type === 'image/webp' ? 'webp' : 'jpg'
-    const form = new FormData()
-    form.append('cover', coverBlob, `cover.${extension}`)
-    form.append('thumb', thumbBlob, `thumb.${extension}`)
-    // Empty fields are not sent: what is already saved stays as it is.
-    if (title) form.append('title', title)
-    if (price) form.append('price', price)
-    const response = await fetch(data.action, { method: 'POST', body: form, headers: { Accept: 'application/json' }, credentials: 'same-origin' })
-    if (response.status === 401) {
-      say(text.signedOut, true)
-      return
-    }
-    if (response.status === 400) {
-      say(text.badFields, true)
-      return
-    }
-    const result = response.ok ? await response.json() : null
-    if (!result || typeof result.redirect !== 'string' || !result.redirect.startsWith('/')) {
-      say(text.failed, true)
-      return
-    }
-    window.location.assign(result.redirect)
+    // Empty fields stay empty: what is already saved stays as it is.
+    await send({ cover: coverBlob, thumb: thumbBlob, extension, title, price }, say)
   } catch {
     say(text.failed, true)
   } finally {
@@ -330,14 +313,34 @@ function again() {
   say('')
 }
 
-for (const id of ['photo-camera', 'photo-gallery']) {
-  const input = $(id)
-  input.addEventListener('change', () => {
-    const file = input.files?.[0]
-    input.value = ''
-    open(file)
-  })
+/**
+ * Binds the editor on this page. `options.data`: sizes, limits and texts (#photo-data);
+ * `options.send(photo, say)`: what to do with { cover, thumb, extension, title, price }.
+ * Answers `reset(fields)`: back to the photo choice, the fields set when given.
+ */
+export function startPhoto(options) {
+  data = options.data
+  text = data.text
+  send = options.send
+  for (const id of ['photo-camera', 'photo-gallery']) {
+    const input = $(id)
+    input.addEventListener('change', () => {
+      const file = input.files?.[0]
+      input.value = ''
+      open(file)
+    })
+  }
+  $('photo-rotate').addEventListener('click', rotate)
+  $('photo-again').addEventListener('click', again)
+  saveButton.addEventListener('click', save)
+  return {
+    reset(fields) {
+      busy = false
+      again()
+      if (fields) {
+        titleField.value = fields.title ?? ''
+        priceField.value = fields.price ?? ''
+      }
+    },
+  }
 }
-$('photo-rotate').addEventListener('click', rotate)
-$('photo-again').addEventListener('click', again)
-saveButton.addEventListener('click', save)

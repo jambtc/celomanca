@@ -513,7 +513,7 @@ describe('cover photos', () => {
     const { userId, cookie, id, versionId, photo } = await withVersion()
     const page = await (await get(photo, { cookie })).text()
     expect(page).toContain('Scatta la foto')
-    expect(page).toContain('/js/photo.js')
+    expect(page).toContain('/js/photo-page.js')
 
     const saved = await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie })
     expect(saved.status).toBe(200)
@@ -540,6 +540,39 @@ describe('cover photos', () => {
     expect((await upload(photo, { cover: WEBP, thumb: WEBP }, { cookie: stranger.cookie })).status).toBe(404)
     expect((await get(`/foto/${versionId}/cover`)).status).toBe(303)
     expect((await get(`/foto/${versionId}/original`, { cookie })).status).toBe(404)
+  })
+
+  it('stores the photo of a purchase made offline once that purchase has arrived, only in my series', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, {}, userId)
+    const ref = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    const fields = { series: String(id), key: '481', ref }
+    const path = '/edicola/acquisti/foto'
+    const files = { cover: WEBP, thumb: WEBP }
+    // The phone sends it after the purchase; before, there is nothing to attach it to.
+    expect((await upload(path, files, { cookie }, fields)).status).toBe(404)
+    expect((await post('/edicola/acquisti', { ...fields, on: new Date().toISOString().slice(0, 10) }, { cookie })).status).toBe(200)
+    const version = await db.prepare('SELECT id FROM issue_version WHERE client_ref = ?').bind(ref).first<{ id: number }>()
+
+    expect((await upload(path, files, { cookie }, { ...fields, ref: 'not-a-ref' })).status).toBe(400)
+    expect((await upload(path, files, { cookie }, { ...fields, key: '' })).status).toBe(400)
+    expect((await upload(path, files, { cookie }, { ...fields, key: '482' })).status).toBe(404)
+    expect((await upload(path, { cover: WEBP, thumb: JPEG }, { cookie }, fields)).status).toBe(415)
+    expect((await upload(path, { cover: WEBP }, { cookie }, fields)).status).toBe(400)
+    expect((await upload(path, files, { cookie }, { ...fields, price: 'tanti' })).status).toBe(400)
+    expect(covers.keys()).toEqual([])
+
+    const saved = await upload(path, files, { cookie }, { ...fields, title: 'NON DOVRESTI ESSERE QUI', price: '4,90' })
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toEqual({ ok: true })
+    expect(covers.keys()).toEqual([`u/${userId}/v${version!.id}-cover`, `u/${userId}/v${version!.id}-thumb`])
+    expect((await db.prepare('SELECT title FROM issue WHERE series_id = ? AND number = 481').bind(id).first<{ title: string }>())?.title).toBe('NON DOVRESTI ESSERE QUI')
+    expect((await db.prepare('SELECT price_cents FROM issue_version WHERE id = ?').bind(version!.id).first<{ price_cents: number }>())?.price_cents).toBe(490)
+
+    // Another account cannot reach it, even knowing series, number and reference.
+    const stranger = await signIn('stranger@example.com')
+    expect((await upload(path, files, { cookie: stranger.cookie }, fields)).status).toBe(404)
+    expect((await upload(path, files, {}, fields)).status).not.toBe(200)
   })
 
   it('saves the title and price written (or read on the cover) with the photo', async () => {

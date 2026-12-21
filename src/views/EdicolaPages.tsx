@@ -4,6 +4,7 @@ import { scriptJson, type LookupAnswer, type LookupData } from '../services/look
 import { keypadText } from './HomePage'
 import { AppLayout, type Notice } from './Layout'
 import { Answer, Keypad, MissingRow } from './Lookup'
+import { PhotoEditor, photoData } from './PhotoEditor'
 
 /** Newsstand, step one: which series is the issue in your hand from? */
 export function EdicolaIndexPage({ t, notice, series }: { t: T; notice: Notice | null; series: SeriesRow[] }) {
@@ -67,6 +68,11 @@ export function offlineText(t: T) {
     pendingMany: t('{n} purchases waiting: they are sent as soon as the network is back.'),
     queued: t('waiting to be sent'),
     noFollowed: t('No followed series in the copy on this phone.'),
+    photoPendingOne: t('1 photo waiting: it is sent as soon as the network is back.'),
+    photoPendingMany: t('{n} photos waiting: they are sent as soon as the network is back.'),
+    addPhoto: t('Add the photo'),
+    changePhoto: t('Take the photo again'),
+    photoSubject: t('{series} no. {number}'),
   }
 }
 
@@ -100,6 +106,15 @@ export function OfflinePage({ t }: { t: T }) {
         <p class="missing-row" id="missing-row"></p>
         <Keypad t={t} action="/edicola" seriesName="" value="" data={null} />
       </div>
+      <section id="offline-photo" hidden aria-labelledby="offline-photo-subject">
+        <a class="back" href="/edicola" id="offline-photo-back">
+          <i class="ti ti-chevron-left" aria-hidden="true"></i>
+          {t('Back to the number')}
+        </a>
+        <p class="photo-subject" id="offline-photo-subject"></p>
+        <PhotoEditor t={t} hasPhoto={false} title="" price="" />
+      </section>
+      <script type="application/json" id="photo-data" dangerouslySetInnerHTML={{ __html: scriptJson(photoData(t, null)) }}></script>
       <script type="application/json" id="offline-text" dangerouslySetInnerHTML={{ __html: scriptJson(offlineText(t)) }}></script>
     </AppLayout>
   )

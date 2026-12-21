@@ -106,6 +106,11 @@ export const it: Readonly<Record<string, string>> = {
   '{n} purchases waiting: they are sent as soon as the network is back.': '{n} acquisti in attesa: partono appena torna la rete.',
   'waiting to be sent': 'in attesa di invio',
   'No followed series in the copy on this phone.': 'Nella copia sul telefono non ci sono serie seguite.',
+  '1 photo waiting: it is sent as soon as the network is back.': '1 foto in attesa: parte appena torna la rete.',
+  '{n} photos waiting: they are sent as soon as the network is back.': '{n} foto in attesa: partono appena torna la rete.',
+  'Add the photo': 'Aggiungi la foto',
+  'Take the photo again': 'Rifai la foto',
+  'Back to the number': 'Torna al numero',
   'This phone has no copy of your list yet. Open Celomanca once with the network: from then on the newsstand works offline too.':
     "Su questo telefono non c'è ancora una copia della tua lista. Apri Celomanca una volta con la rete: da quel momento l'edicola funziona anche senza.",
 
@@ -340,6 +345,10 @@ export const it: Readonly<Record<string, string>> = {
   'What you leave empty stays as it is.': 'Quello che lasci vuoto resta com’è.',
   'The price is not valid: write it like 5,80.': 'Il prezzo non è valido: scrivilo come 5,80.',
   'Check the title and the price, then save again.': 'Controlla titolo e prezzo, poi salva di nuovo.',
+  'Without network they cannot be read yet: write them here if you like.': 'Senza rete non riesco ancora a leggerli: se vuoi, scrivili qui.',
+  'Photo kept on this phone: it is sent as soon as the network is back.': 'Foto tenuta sul telefono: parte appena torna la rete.',
+  'There are already {n} photos waiting on this phone: open Celomanca with the network to send them.':
+    'Sul telefono ci sono già {n} foto in attesa: apri Celomanca con la rete per inviarle.',
   'Top left corner': 'Angolo in alto a sinistra',
   'Top right corner': 'Angolo in alto a destra',
   'Bottom right corner': 'Angolo in basso a destra',
@@ -359,6 +368,6 @@ export const it: Readonly<Record<string, string>> = {
     'Le foto delle tue copertine, se le scatti: solo la copertina ritagliata e una miniatura, ridotte sul telefono prima dell’invio. La foto originale e i suoi dati sulla posizione non lasciano il telefono.',
   'Cover photos are stored with Cloudflare R2 in the European Union and can be seen only from your account.':
     'Le foto delle copertine sono salvate su Cloudflare R2 nell’Unione europea e si vedono solo dal tuo account.',
-  'Cover photos: until you delete the version, the series or the account. The thumbnails kept on the phone for use without network are deleted when you sign out.':
-    'Foto delle copertine: finché non elimini la versione, la serie o l’account. Le miniature tenute sul telefono per l’uso senza rete si cancellano quando esci.',
+  'Cover photos: until you delete the version, the series or the account. The thumbnails kept on the phone for use without network, and the photos taken without network still waiting to be sent, are deleted when you sign out.':
+    'Foto delle copertine: finché non elimini la versione, la serie o l’account. Le miniature tenute sul telefono per l’uso senza rete, e le foto scattate senza rete ancora in attesa di invio, si cancellano quando esci.',
 }

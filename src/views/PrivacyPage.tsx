@@ -43,7 +43,11 @@ export function PrivacyPage({ t, controller, contact, signedIn }: Props) {
         <h2>{t('For how long')}</h2>
         <ul>
           <li>{t('Account and collection: until you delete the account.')}</li>
-          <li>{t('Cover photos: until you delete the version, the series or the account. The thumbnails kept on the phone for use without network are deleted when you sign out.')}</li>
+          <li>
+            {t(
+              'Cover photos: until you delete the version, the series or the account. The thumbnails kept on the phone for use without network, and the photos taken without network still waiting to be sent, are deleted when you sign out.',
+            )}
+          </li>
           <li>{t('Calendar address: until you make a new one or delete the account.')}</li>
           <li>{t('Sign-in sessions: at most 30 days.')}</li>
           <li>{t('Links sent by email: one hour for the password, one day for the confirmation.')}</li>
