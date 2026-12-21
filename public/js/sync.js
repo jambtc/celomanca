@@ -1,7 +1,10 @@
 // Offline newsstand, phone side: registers the service worker, keeps a copy of the followed series
 // and queues the purchases made without network, sending them when it is back.
 // The copy lives in localStorage on this phone only; signing out removes it (here and with the
-// Clear-Site-Data header sent by the server).
+// Clear-Site-Data header sent by the server). Cover photos saved without network wait in
+// photo-queue.js and leave after the purchases.
+
+import { clearPhotos, flushPhotos } from './photo-queue.js'
 
 const DATA = 'celomanca:newsstand:v1'
 const QUEUE = 'celomanca:queue:v1'
@@ -45,6 +48,7 @@ export function clearLocal() {
   } catch {
     // Storage unavailable: nothing to clear.
   }
+  clearPhotos()
 }
 
 function localDay() {
@@ -53,11 +57,18 @@ function localDay() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
-/** "L'ho comprato" without network: dated today, sent later. False if the phone cannot store it. */
+/** "L'ho comprato" without network: dated today, sent later. The purchase, or null if the phone cannot store it. */
 export function enqueue(user, series, key) {
   const queue = read(QUEUE)
   const item = { ref: crypto.randomUUID(), user, series, key, on: localDay() }
-  return write(QUEUE, [...(Array.isArray(queue) ? queue : []), item])
+  return write(QUEUE, [...(Array.isArray(queue) ? queue : []), item]) ? item : null
+}
+
+/** Purchases first (a photo of an offline purchase needs it on the server), then the photos. */
+export async function flushAll() {
+  const sent = await flush()
+  const photos = await flushPhotos(loadData()?.user ?? null, new Set(loadQueue().map((item) => item.ref)))
+  return { sent, photos }
 }
 
 let flushing = null
@@ -105,7 +116,10 @@ export async function refresh() {
   const data = await response.json()
   if (data.format !== 1) return null
   const old = loadData()
-  if (old && old.user !== data.user) write(QUEUE, [])
+  if (old && old.user !== data.user) {
+    write(QUEUE, [])
+    clearPhotos()
+  }
   write(DATA, data)
   keepCovers(data).catch(() => {})
   return data
@@ -133,10 +147,12 @@ async function keepCovers(data) {
 
 async function onSignedInPage() {
   if (!navigator.onLine) return
-  const sent = await flush()
+  const { sent, photos } = await flushAll()
   await refresh()
-  // The page was drawn before those purchases arrived: draw it again, once.
-  if (sent > 0 && !document.getElementById('offline-text')) window.location.reload()
+  // The page was drawn before those purchases and photos arrived: draw it again, once; not over a
+  // photo being edited.
+  const editing = document.getElementById('photo-edit')?.hidden === false
+  if (sent + photos > 0 && !document.getElementById('offline-text') && !editing) window.location.reload()
 }
 
 if ('serviceWorker' in navigator) {
@@ -157,7 +173,7 @@ document.addEventListener('submit', async (event) => {
   if (!(form instanceof HTMLFormElement) || new URL(form.action, window.location.href).pathname !== '/esci' || form.dataset.leaving) return
   event.preventDefault()
   form.dataset.leaving = '1'
-  await Promise.race([flush(), new Promise((resolve) => setTimeout(resolve, 3000))])
+  await Promise.race([flushAll(), new Promise((resolve) => setTimeout(resolve, 3000))])
   clearLocal()
   form.submit()
 })

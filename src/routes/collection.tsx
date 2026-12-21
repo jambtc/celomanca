@@ -22,6 +22,7 @@ import {
   suggestedPrice,
   updateIssue,
   updateVersionPurchase,
+  versionByRef,
   type VersionRow,
 } from '../services/issues'
 import { imageType } from '../lib/image'
@@ -44,7 +45,7 @@ import { nowSeconds } from '../lib/db'
 import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
 import { deleteUser, findUserById, setPassword } from '../services/users'
-import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, photoTextSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
+import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, photoTextSchema, purchasePhotoSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
 import { AccountPage } from '../views/AccountPage'
 import { CollectionPage } from '../views/CollectionPage'
 import { EdicolaIndexPage, EdicolaSeriesPage } from '../views/EdicolaPages'
@@ -386,17 +387,20 @@ collectionRoutes.get('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c
   )
 })
 
-/**
- * Multipart from the photo script: `cover` and `thumb`, same format, within the size limits; `title` and
- * `price` when written (or read on the cover), for the issue and this version. JSON answers.
- */
-collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c) => {
-  const params = await versionParams(c)
-  if (!params) return c.json({ error: 'not_found' }, 404)
-  // Refuse a body declared too large before reading it; each file is checked again below.
+type PhotoBody = Record<string, string | File | (string | File)[]>
+
+/** The multipart body of a photo; a JSON refusal when it is declared too large, before reading it. */
+async function photoBody(c: Context<AppEnv>): Promise<PhotoBody | Response> {
   const declared = Number(c.req.header('content-length') ?? '0')
   if (declared > PHOTO_SIZES.cover.maxBytes + PHOTO_SIZES.thumb.maxBytes + 16_384) return c.json({ error: 'too_large' }, 413)
-  const body = await c.req.parseBody()
+  return c.req.parseBody()
+}
+
+/**
+ * Checks and stores `cover` and `thumb` (same format, within the size limits) for this version, with
+ * `title` and `price` when written (or read on the cover). A JSON refusal, or null once stored.
+ */
+async function storePhoto(c: Context<AppEnv>, body: PhotoBody, seriesId: number, key: IssueKey, versionId: number): Promise<Response | null> {
   const files = { cover: body.cover, thumb: body.thumb }
   if (!(files.cover instanceof File) || !(files.thumb instanceof File)) return c.json({ error: 'invalid' }, 400)
   const fields = photoTextSchema.safeParse({ title: body.title, price: body.price })
@@ -408,11 +412,39 @@ collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (
   const bytes = { cover: await (files.cover as File).arrayBuffer(), thumb: await (files.thumb as File).arrayBuffer() }
   const type = imageType(new Uint8Array(bytes.cover))
   if (type === null || imageType(new Uint8Array(bytes.thumb)) !== type) return c.json({ error: 'type' }, 415)
-  await savePhoto(c.env.DB, c.env.COVERS, me(c).id, params.version.id, type, bytes)
+  await savePhoto(c.env.DB, c.env.COVERS, me(c).id, versionId, type, bytes)
   const { title, price } = fields.data
-  if (title !== undefined) await setIssueTitle(c.env.DB, params.series.id, params.key, title)
-  if (price !== undefined) await setVersionPrice(c.env.DB, params.version.id, price)
+  if (title !== undefined) await setIssueTitle(c.env.DB, seriesId, key, title)
+  if (price !== undefined) await setVersionPrice(c.env.DB, versionId, price)
+  return null
+}
+
+/** From the photo page. JSON answers. */
+collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c) => {
+  const params = await versionParams(c)
+  if (!params) return c.json({ error: 'not_found' }, 404)
+  const body = await photoBody(c)
+  if (body instanceof Response) return body
+  const refused = await storePhoto(c, body, params.series.id, params.key, params.version.id)
+  if (refused) return refused
   return c.json({ ok: true, redirect: `${params.base}?msg=photo_saved` })
+})
+
+/**
+ * The photo of a purchase made offline, sent by the phone after that purchase: its version is found
+ * by series, number and phone reference, only among my series. JSON answers.
+ */
+collectionRoutes.post('/edicola/acquisti/foto', async (c) => {
+  const body = await photoBody(c)
+  if (body instanceof Response) return body
+  const parsed = purchasePhotoSchema.safeParse({ series: body.series, key: body.key, ref: body.ref })
+  const key = parsed.success ? parseUrlKey(parsed.data.key) : null
+  if (!parsed.success || !key) return c.json({ error: 'invalid' }, 400)
+  const series = await getSeries(c.env.DB, me(c).id, parsed.data.series)
+  const versionId = series ? await versionByRef(c.env.DB, series.id, key, parsed.data.ref) : null
+  if (!series || versionId === null) return c.json({ error: 'not_found' }, 404)
+  const refused = await storePhoto(c, body, series.id, key, versionId)
+  return refused ?? c.json({ ok: true })
 })
 
 collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto/elimina', async (c) => {

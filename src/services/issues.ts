@@ -123,14 +123,19 @@ export async function addVersion(db: D1Database, seriesId: number, key: IssueKey
   const results = (await db.batch(statements)) as D1Result[]
   if (Number(results[1]?.meta.changes ?? 0) === 1) return { ok: true }
   if (clientRef === null) return { ok: false }
-  const known = await db
+  return { ok: (await versionByRef(db, seriesId, key, clientRef)) !== null }
+}
+
+/** The version recorded by a purchase made offline, through its series, issue and phone reference. */
+export async function versionByRef(db: D1Database, seriesId: number, key: IssueKey, clientRef: string): Promise<number | null> {
+  const row = await db
     .prepare(
-      `SELECT 1 FROM issue_version v JOIN issue i ON i.id = v.issue_id
+      `SELECT v.id FROM issue_version v JOIN issue i ON i.id = v.issue_id
        WHERE i.series_id = ? AND i.number = ? AND i.suffix = ? AND v.client_ref = ?`,
     )
     .bind(seriesId, key.number, key.suffix, clientRef)
-    .first()
-  return { ok: known !== null }
+    .first<{ id: number }>()
+  return row?.id ?? null
 }
 
 /** Deletes a version only if it belongs to this issue of this series. */

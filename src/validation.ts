@@ -110,3 +110,6 @@ export const purchaseSchema = z.object({
   ref: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
   on: isoDate,
 })
+
+/** The photo of a purchase made offline: the same series, number and reference as the purchase. */
+export const purchasePhotoSchema = purchaseSchema.pick({ series: true, key: true, ref: true })
