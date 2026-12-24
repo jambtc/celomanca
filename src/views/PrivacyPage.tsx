@@ -7,7 +7,7 @@ type Props = { t: T; controller: string | null; contact: string | null; signedIn
 export function PrivacyPage({ t, controller, contact, signedIn }: Props) {
   const missing = <span class="todo">{t('to be completed')}</span>
   return (
-    <PublicLayout title={t('Privacy')} t={t} signedIn={signedIn}>
+    <PublicLayout title={t('Privacy')} t={t} signedIn={signedIn} canonical="/privacy">
       <article class="prose">
         <h1 class="page-title">{t('Privacy notice')}</h1>
         <p>{t('What Celomanca does with your data, in plain words.')}</p>
