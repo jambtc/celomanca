@@ -50,7 +50,7 @@ export function HomePage({ t, value, answer, notice, signedIn }: Props) {
   const entries = demoEntries()
   const data = lookupData(DEMO_SERIES, entries, demoVersionLabels, null, keypadText(t))
   return (
-    <PublicLayout title={t('Got it or missing?')} t={t} notice={notice} signedIn={signedIn} wide scripts={['/js/keypad.js']}>
+    <PublicLayout title={t('Got it or missing?')} t={t} notice={notice} signedIn={signedIn} wide scripts={['/js/keypad.js']} canonical="/">
       <div class="home-grid">
         <div>
           <h1 class="hero-title">

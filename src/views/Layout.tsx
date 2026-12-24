@@ -4,13 +4,17 @@ import type { T } from '../i18n'
 export type Notice = { kind: 'success' | 'danger'; text: string }
 export type AppTab = 'edicola' | 'collection' | 'account'
 
-function Head({ title, t }: { title: string; t: T }) {
+/** Public address of the site: canonical links point here, also from local copies. */
+export const SITE_URL = 'https://celomanca.jamprojects.it'
+
+function Head({ title, t, canonical }: { title: string; t: T; canonical?: string }) {
   return (
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       <meta name="theme-color" content="#fbfaf4" />
       <meta name="description" content={t('Your comics from the newsstand: got it or missing, in a second.')} />
+      {canonical && <link rel="canonical" href={`${SITE_URL}${canonical}`} />}
       <meta name="mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-title" content="Celomanca" />
@@ -47,13 +51,23 @@ export function NoticeBox({ notice }: { notice: Notice | null | undefined }) {
   )
 }
 
-type PublicProps = { title: string; t: T; notice?: Notice | null; signedIn?: boolean; wide?: boolean; scripts?: string[]; children: Child }
+type PublicProps = {
+  title: string
+  t: T
+  notice?: Notice | null
+  signedIn?: boolean
+  wide?: boolean
+  scripts?: string[]
+  /** Path of the page to index (only pages listed in public/sitemap.xml). */
+  canonical?: string
+  children: Child
+}
 
 /** Homepage, sign-in pages, privacy: one sheet, wordmark and a link on the top line. */
-export function PublicLayout({ title, t, notice, signedIn = false, wide = false, scripts = [], children }: PublicProps) {
+export function PublicLayout({ title, t, notice, signedIn = false, wide = false, scripts = [], canonical, children }: PublicProps) {
   return (
     <html lang="it" class="no-js">
-      <Head title={title} t={t} />
+      <Head title={title} t={t} canonical={canonical} />
       <body>
         <div class={wide ? 'sheet sheet-wide' : 'sheet'}>
           <header class="topline">

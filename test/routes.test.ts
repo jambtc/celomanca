@@ -62,6 +62,15 @@ describe('public pages', () => {
     expect(body).toContain('href="/registrati"')
   })
 
+  it('points search engines to the public address of the indexed pages only', async () => {
+    const home = await (await get('/?n=482')).text()
+    expect(home).toContain('<link rel="canonical" href="https://celomanca.jamprojects.it/"/>')
+    const privacy = await (await get('/privacy')).text()
+    expect(privacy).toContain('<link rel="canonical" href="https://celomanca.jamprojects.it/privacy"/>')
+    const signIn = await (await get('/accedi')).text()
+    expect(signIn).not.toContain('rel="canonical"')
+  })
+
   it('lists the versions of an owned demo issue', async () => {
     const body = await (await get('/?n=481')).text()
     expect(body).toContain('answer answer-owned')
