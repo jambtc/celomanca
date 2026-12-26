@@ -94,6 +94,24 @@ describe('public pages', () => {
     expect(page).toContain('Brevo')
   })
 
+  it('says what to type when the demo keypad is sent without a readable number', async () => {
+    for (const path of ['/?n=', '/?n=abc']) {
+      const body = await (await get(path)).text()
+      expect(body).toContain('class="answer-error" role="alert"')
+      expect(body).toContain('Scrivi un numero, per esempio 481 o 418 bis.')
+    }
+    const first = await (await get('/')).text()
+    expect(first).not.toContain('answer-error')
+    expect(first).toContain('answer-empty')
+  })
+
+  it('keeps example digits out of the marks legend', async () => {
+    const legend = /<div class="legend"[^]*?<\/div>/.exec(await (await get('/')).text())?.[0] ?? ''
+    const samples = [...legend.matchAll(/<span class="num num-(\w+)">([^<]*)<\/span>/g)].map((match) => match[2])
+    expect(samples).toHaveLength(3)
+    for (const sample of samples) expect(sample).not.toMatch(/\d/)
+  })
+
   it('answers 404 with the notebook page', async () => {
     const response = await get('/nothing')
     expect(response.status).toBe(404)
@@ -373,6 +391,7 @@ describe('newsstand', () => {
     const id = await addSeries(db, { lastReleasedNumber: 484 }, userId)
     await addSeries(db, { name: 'Old Boy' }, userId)
     expect(await (await get(`/edicola/${id}?n=481`, { cookie })).text()).toContain('answer answer-missing')
+    expect(await (await get(`/edicola/${id}?n=`, { cookie })).text()).toContain('class="answer-error" role="alert"')
 
     const bought = await post(`/serie/${id}/numeri/481/versioni`, { from: 'edicola' }, { cookie })
     expect(bought.headers.get('location')).toBe(`/edicola/${id}?n=481&msg=version_added`)

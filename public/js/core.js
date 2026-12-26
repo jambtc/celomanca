@@ -100,7 +100,10 @@ export function showAnswer(answer, text, series, key, action) {
   answer.replaceChildren()
   answer.className = 'answer'
   if (!key) {
-    answer.append(el('p', 'answer-empty', text.invalid))
+    const error = el('p', 'answer-error')
+    error.setAttribute('role', 'alert')
+    error.append(icon('ti-alert-triangle'), text.invalid)
+    answer.append(error)
     return
   }
   const result = resolve(series, key)

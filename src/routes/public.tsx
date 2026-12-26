@@ -12,10 +12,12 @@ const t = translator()
 
 /** Homepage with the live demo: without JavaScript the answer comes from ?n=. */
 publicRoutes.get('/', (c) => {
-  const value = (c.req.query('n') ?? '').slice(0, 16)
+  const sent = c.req.query('n')
+  const value = (sent ?? '').slice(0, 16)
   const key = parseLookup(value)
   const answer = key ? lookup(DEMO_SERIES, demoEntries(), key, demoVersionLabels) : null
-  return renderPage(c, <HomePage t={t} value={value} answer={answer} notice={noticeFrom(c, t)} signedIn={c.get('user') !== null} />)
+  const invalid = sent !== undefined && !key
+  return renderPage(c, <HomePage t={t} value={value} answer={answer} invalid={invalid} notice={noticeFrom(c, t)} signedIn={c.get('user') !== null} />)
 })
 
 /**

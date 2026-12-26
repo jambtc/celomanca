@@ -89,6 +89,8 @@ type AnswerProps = {
   empty: string
   /** Version form target for the signed-in newsstand page. */
   actionBase: string | null
+  /** The keypad was sent without a readable number. */
+  invalid?: boolean
 }
 
 export function noteText(t: T, answer: LookupAnswer, last: number | null): string | null {
@@ -99,7 +101,7 @@ export function noteText(t: T, answer: LookupAnswer, last: number | null): strin
   return null
 }
 
-export function Answer({ t, answer, empty, actionBase, last }: AnswerProps & { last: number | null }) {
+export function Answer({ t, answer, empty, actionBase, last, invalid = false }: AnswerProps & { last: number | null }) {
   return (
     <section id="lookup-answer" class={`answer${answer ? ` answer-${answer.state}` : ''}`} aria-live="polite">
       {answer ? (
@@ -127,6 +129,11 @@ export function Answer({ t, answer, empty, actionBase, last }: AnswerProps & { l
             </form>
           )}
         </>
+      ) : invalid ? (
+        <p class="answer-error" role="alert">
+          <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+          {t('Type a number, for example 481 or 418 bis.')}
+        </p>
       ) : (
         <p class="answer-empty">{empty}</p>
       )}

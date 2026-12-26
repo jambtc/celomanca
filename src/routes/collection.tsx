@@ -179,14 +179,16 @@ collectionRoutes.get('/edicola/:id', async (c) => {
   const entries = computeEntries(series, issues)
   const labels = labelsFor(versions)
   const photos = photosFor(versions)
-  const value = (c.req.query('n') ?? '').slice(0, 16)
+  const sent = c.req.query('n')
+  const value = (sent ?? '').slice(0, 16)
   const key = parseLookup(value)
   const answer = key ? lookup(series, entries, key, labels, photos) : null
+  const invalid = sent !== undefined && !key
   const data = lookupData(series, entries, labels, `/serie/${series.id}/numeri/`, keypadText(t), photos)
   const missing = latestMissing(entries, MISSING_SHOWN)
   return renderPage(
     c,
-    <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} data={data} others={others} missing={missing} />,
+    <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} invalid={invalid} data={data} others={others} missing={missing} />,
   )
 })
 
