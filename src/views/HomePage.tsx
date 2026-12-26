@@ -44,9 +44,9 @@ export function keypadText(t: T) {
   }
 }
 
-type Props = { t: T; value: string; answer: LookupAnswer | null; notice: Notice | null; signedIn: boolean }
+type Props = { t: T; value: string; answer: LookupAnswer | null; invalid?: boolean; notice: Notice | null; signedIn: boolean }
 
-export function HomePage({ t, value, answer, notice, signedIn }: Props) {
+export function HomePage({ t, value, answer, invalid = false, notice, signedIn }: Props) {
   const entries = demoEntries()
   const data = lookupData(DEMO_SERIES, entries, demoVersionLabels, null, keypadText(t))
   return (
@@ -83,7 +83,7 @@ export function HomePage({ t, value, answer, notice, signedIn }: Props) {
             ))}
           </div>
           <MarksLegend t={t} />
-          <Answer t={t} answer={answer} empty={t('Try 481, then 482.')} actionBase={null} last={DEMO_SERIES.last_released_number} />
+          <Answer t={t} answer={answer} invalid={invalid} empty={t('Try 481, then 482.')} actionBase={null} last={DEMO_SERIES.last_released_number} />
           <Keypad t={t} action="/#prova" seriesName={DEMO_SERIES.name} value={value} data={data} />
         </section>
       </div>

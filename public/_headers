@@ -1,5 +1,15 @@
+# Static files are served before the Worker, so they do not get its headers: the same ones here.
+# The policy also governs sw.js, whose fetches stay on this origin.
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'
+
 # The worker that reads the cover photo compiles its engine from WebAssembly: allowed in that worker
 # only (the pages keep their own policy, without it). It fetches only the model next to it.
 /vendor/tesseract/*
+  ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'
   X-Content-Type-Options: nosniff

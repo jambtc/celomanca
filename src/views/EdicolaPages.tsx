@@ -39,6 +39,8 @@ type SeriesProps = {
   series: SeriesRow
   value: string
   answer: LookupAnswer | null
+  /** The keypad was sent without a readable number. */
+  invalid?: boolean
   data: LookupData
   /** More than one followed series: link back to the choice. */
   others: boolean
@@ -46,11 +48,11 @@ type SeriesProps = {
 }
 
 /** Newsstand, step two: the keypad for one series, answer and the latest missing numbers above it. */
-export function EdicolaSeriesPage({ t, notice, series, value, answer, data, others, missing }: SeriesProps) {
+export function EdicolaSeriesPage({ t, notice, series, value, answer, invalid = false, data, others, missing }: SeriesProps) {
   const back = others ? { href: '/edicola', label: t('Other series') } : { href: `/serie/${series.id}`, label: t('Series page') }
   return (
     <AppLayout title={series.name} t={t} tab="edicola" notice={notice} back={back} scripts={['/js/keypad.js']}>
-      <Answer t={t} answer={answer} empty={t('Type the number on the cover.')} actionBase={data.actionBase} last={series.last_released_number} />
+      <Answer t={t} answer={answer} invalid={invalid} empty={t('Type the number on the cover.')} actionBase={data.actionBase} last={series.last_released_number} />
       <MissingRow t={t} missing={missing} href={`/serie/${series.id}`} />
       <Keypad t={t} action={`/edicola/${series.id}`} seriesName={series.name} value={value} data={data} />
     </AppLayout>

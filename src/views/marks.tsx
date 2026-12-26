@@ -44,15 +44,15 @@ export function MarksLegend({ t }: { t: T }) {
   return (
     <div class="legend" aria-hidden="true">
       <span>
-        <span class="num num-owned">12</span>
+        <span class="num num-owned">n.</span>
         {t('got it')}
       </span>
       <span>
-        <span class="num num-missing">13</span>
+        <span class="num num-missing">n.</span>
         {t('missing')}
       </span>
       <span>
-        <span class="num num-skipped">14</span>
+        <span class="num num-skipped">n.</span>
         {t('not interested')}
       </span>
     </div>
