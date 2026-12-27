@@ -1,5 +1,6 @@
 import type { Child } from 'hono/jsx'
 import type { T } from '../i18n'
+import { scriptJson } from '../services/lookup'
 
 export type Notice = { kind: 'success' | 'danger'; text: string }
 export type AppTab = 'edicola' | 'collection' | 'account'
@@ -7,14 +8,52 @@ export type AppTab = 'edicola' | 'collection' | 'account'
 /** Public address of the site: canonical links point here, also from local copies. */
 export const SITE_URL = 'https://celomanca.jamprojects.it'
 
+/** Search engine and link preview data, for the indexed pages (those with a canonical address). */
+function ShareMeta({ title, description, canonical }: { title: string; description: string; canonical: string }) {
+  const url = `${SITE_URL}${canonical}`
+  const image = `${SITE_URL}/img/icons/icon-512.png`
+  return (
+    <>
+      <link rel="canonical" href={url} />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Celomanca" />
+      <meta property="og:locale" content="it_IT" />
+      <meta property="og:url" content={url} />
+      <meta property="og:title" content={title} />
+      <meta property="og:description" content={description} />
+      <meta property="og:image" content={image} />
+      {canonical === '/' && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: scriptJson({
+              '@context': 'https://schema.org',
+              '@type': 'SoftwareApplication',
+              name: 'Celomanca',
+              url,
+              description,
+              applicationCategory: 'LifestyleApplication',
+              operatingSystem: 'Web',
+              inLanguage: 'it',
+              image,
+              offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+            }),
+          }}
+        ></script>
+      )}
+    </>
+  )
+}
+
 function Head({ title, t, canonical }: { title: string; t: T; canonical?: string }) {
+  const description = t('Your comics from the newsstand: got it or missing, in a second.')
   return (
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
       <meta name="theme-color" content="#fbfaf4" />
-      <meta name="description" content={t('Your comics from the newsstand: got it or missing, in a second.')} />
-      {canonical && <link rel="canonical" href={`${SITE_URL}${canonical}`} />}
+      <meta name="description" content={description} />
+      {canonical && <ShareMeta title={`${title} · Celomanca`} description={description} canonical={canonical} />}
       <meta name="mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-title" content="Celomanca" />

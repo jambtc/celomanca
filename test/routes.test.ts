@@ -71,6 +71,24 @@ describe('public pages', () => {
     expect(signIn).not.toContain('rel="canonical"')
   })
 
+  it('gives the indexed pages Open Graph data and the home a SoftwareApplication description', async () => {
+    const home = await (await get('/')).text()
+    for (const name of ['og:title', 'og:description', 'og:url', 'og:image']) expect(home).toContain(`property="${name}"`)
+    expect(home).toContain('<meta property="og:url" content="https://celomanca.jamprojects.it/"/>')
+    const json = home.match(/<script type="application\/ld\+json">(.*?)<\/script>/)
+    expect(json).not.toBeNull()
+    const data = JSON.parse(json![1]!)
+    expect(data['@type']).toBe('SoftwareApplication')
+    expect(data.url).toBe('https://celomanca.jamprojects.it/')
+    const description = home.match(/<meta name="description" content="([^"]*)"/)![1]!
+    expect(data.description).toBe(description.replace(/&#39;/g, "'"))
+    const privacy = await (await get('/privacy')).text()
+    expect(privacy).toContain('<meta property="og:url" content="https://celomanca.jamprojects.it/privacy"/>')
+    expect(privacy).not.toContain('application/ld+json')
+    const signIn = await (await get('/accedi')).text()
+    expect(signIn).not.toContain('property="og:')
+  })
+
   it('lists the versions of an owned demo issue', async () => {
     const body = await (await get('/?n=481')).text()
     expect(body).toContain('answer answer-owned')
