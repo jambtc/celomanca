@@ -72,6 +72,20 @@ export function latestMissing<E extends IssueKey & { state: EntryState }>(entrie
   return { shown, earlier: missing.length - shown.length }
 }
 
+/**
+ * The number the keypad suggests: the one after the highest regular number I own, past those I marked
+ * as not interested. With nothing owned yet, the first number of the collection.
+ */
+export function nextToBuy(series: Pick<SeriesRow, 'start_number'>, entries: (IssueKey & { state: EntryState })[]): number {
+  let next = series.start_number
+  for (const entry of entries) {
+    if (entry.state === 'owned' && entry.suffix === '' && entry.number >= next) next = entry.number + 1
+  }
+  const skipped = new Set(entries.filter((entry) => entry.state === 'skipped' && entry.suffix === '').map((entry) => entry.number))
+  while (skipped.has(next)) next++
+  return next
+}
+
 export function summarize(entries: Entry[]): Summary {
   const summary: Summary = { owned: 0, missing: 0, skipped: 0 }
   for (const entry of entries) summary[entry.state]++

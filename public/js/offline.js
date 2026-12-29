@@ -1,7 +1,7 @@
 // The newsstand without network: series, keypad and answer from the copy kept on this phone.
 // "L'ho comprato" joins the queue in sync.js and is sent when the network is back; its cover photo
 // can be taken here too and waits on the phone (photo-queue.js) until that purchase has arrived.
-import { actionButton, bindKeys, displayKey, fill, icon, parseKey, showAnswer, showMissing, urlKey, withQueued } from './core.js'
+import { actionButton, bindKeys, displayKey, fill, icon, nextToBuy, parseKey, showAnswer, showMissing, urlKey, withQueued } from './core.js'
 import { startPhoto } from './photo.js'
 import { countPhotos, photoId, queuedPhotos, queuePhoto } from './photo-queue.js'
 import { enqueue, flushAll, loadData, loadQueue, refresh } from './sync.js'
@@ -98,6 +98,7 @@ function action(key, state) {
     if (!enqueue(data.user, current.id, urlKey(key))) return
     answerFor(key)
     showMissing(row, text, view(), MISSING_SHOWN)
+    input.placeholder = String(nextToBuy(view()))
     showStatus()
     await sendNow()
   })
@@ -142,6 +143,7 @@ function openSeries(series, value) {
   tag.textContent = series.name
   document.title = document.title.replace(/^[^·]+/, `${series.name} `)
   showMissing(row, text, view(), MISSING_SHOWN)
+  input.placeholder = String(nextToBuy(view()))
   input.value = value
   const key = parseKey(value)
   if (key) answerFor(key)

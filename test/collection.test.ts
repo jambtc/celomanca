@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { formatKey } from '../src/lib/numbers'
-import { computeEntries, summarize, type IssueRow } from '../src/services/collection'
+import { computeEntries, nextToBuy, summarize, type IssueRow } from '../src/services/collection'
 
 function issue(number: number, suffix: string, fields: Partial<IssueRow> = {}): IssueRow {
   return { id: number * 10 + suffix.length, series_id: 1, number, suffix, title: null, skipped: 0, versions: 0, ...fields }
 }
 
 const view = (entries: ReturnType<typeof computeEntries>) => entries.map((entry) => `${formatKey(entry)}:${entry.state}`)
+
+describe('nextToBuy', () => {
+  const series = { start_number: 470, last_released_number: 484 }
+  it('suggests the number after the highest regular one I own, gaps aside', () => {
+    const entries = computeEntries(series, [issue(470, '', { versions: 1 }), issue(481, '', { versions: 1 }), issue(483, '', { versions: 1 })])
+    expect(nextToBuy(series, entries)).toBe(484)
+  })
+  it('passes the numbers marked not interested and ignores the bis', () => {
+    const entries = computeEntries(series, [issue(480, '', { versions: 1 }), issue(481, '', { skipped: 1 }), issue(482, '', { skipped: 1 }), issue(490, 'bis', { versions: 1 })])
+    expect(nextToBuy(series, entries)).toBe(483)
+  })
+  it('starts from the first number of the collection when nothing is owned, also past the last released', () => {
+    expect(nextToBuy(series, computeEntries(series, []))).toBe(470)
+    expect(nextToBuy(series, computeEntries(series, [issue(484, '', { versions: 1 })]))).toBe(485)
+    expect(nextToBuy(series, computeEntries(series, [issue(100, '', { versions: 1 })]))).toBe(470)
+  })
+})
 
 describe('computeEntries', () => {
   it('lists the regular numbers from the start to the last released one', () => {

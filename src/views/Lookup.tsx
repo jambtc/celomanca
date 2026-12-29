@@ -11,13 +11,15 @@ type KeypadProps = {
   value: string
   /** The list for /js/keypad.js; null when another script brings its own (offline newsstand). */
   data: LookupData | null
+  /** Shown in the empty field: the next number to buy. Null when a script fills it in (offline newsstand). */
+  suggestion: number | null
 }
 
 /**
  * Keypad over a plain GET form: it works without JavaScript (the server answers), and with
  * /js/keypad.js the answer appears at once from the embedded list.
  */
-export function Keypad({ t, action, seriesName, value, data }: KeypadProps) {
+export function Keypad({ t, action, seriesName, value, data, suggestion }: KeypadProps) {
   const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
   return (
     <>
@@ -27,7 +29,7 @@ export function Keypad({ t, action, seriesName, value, data }: KeypadProps) {
           <label class="visually-hidden" for="lookup-n">
             {t('Issue number')}
           </label>
-          <input id="lookup-n" name="n" value={value} inputmode="numeric" autocomplete="off" maxlength={16} placeholder="481" />
+          <input id="lookup-n" name="n" value={value} inputmode="numeric" autocomplete="off" maxlength={16} placeholder={suggestion === null ? undefined : String(suggestion)} />
         </div>
         <div class="keypad" role="group" aria-label={t('Keypad')}>
           {digits.map((digit) => (

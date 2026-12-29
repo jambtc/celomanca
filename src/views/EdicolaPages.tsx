@@ -1,5 +1,5 @@
 import type { T } from '../i18n'
-import type { Entry, SeriesRow } from '../services/collection'
+import { nextToBuy, type Entry, type SeriesRow } from '../services/collection'
 import { scriptJson, type LookupAnswer, type LookupData } from '../services/lookup'
 import { keypadText } from './HomePage'
 import { AppLayout, type Notice } from './Layout'
@@ -45,16 +45,20 @@ type SeriesProps = {
   /** More than one followed series: link back to the choice. */
   others: boolean
   missing: { shown: Entry[]; earlier: number }
+  /** Every entry of the series, for the number the keypad suggests. */
+  entries: Entry[]
 }
 
 /** Newsstand, step two: the keypad for one series, answer and the latest missing numbers above it. */
-export function EdicolaSeriesPage({ t, notice, series, value, answer, invalid = false, data, others, missing }: SeriesProps) {
+export function EdicolaSeriesPage({ t, notice, series, value, answer, invalid = false, data, others, missing, entries }: SeriesProps) {
   const back = others ? { href: '/edicola', label: t('Other series') } : { href: `/serie/${series.id}`, label: t('Series page') }
+  // The series name is already written in the keypad field: the heading stays for screen readers only,
+  // so the whole keypad fits on a phone screen.
   return (
-    <AppLayout title={series.name} t={t} tab="edicola" notice={notice} back={back} scripts={['/js/keypad.js']}>
+    <AppLayout title={series.name} t={t} tab="edicola" notice={notice} back={back} heading="hidden" scripts={['/js/keypad.js']}>
       <Answer t={t} answer={answer} invalid={invalid} empty={t('Type the number on the cover.')} actionBase={data.actionBase} last={series.last_released_number} />
       <MissingRow t={t} missing={missing} href={`/serie/${series.id}`} />
-      <Keypad t={t} action={`/edicola/${series.id}`} seriesName={series.name} value={value} data={data} />
+      <Keypad t={t} action={`/edicola/${series.id}`} seriesName={series.name} value={value} data={data} suggestion={nextToBuy(series, entries)} />
     </AppLayout>
   )
 }
@@ -106,7 +110,7 @@ export function OfflinePage({ t }: { t: T }) {
         </a>
         <Answer t={t} answer={null} empty={t('Type the number on the cover.')} actionBase={null} last={null} />
         <p class="missing-row" id="missing-row"></p>
-        <Keypad t={t} action="/edicola" seriesName="" value="" data={null} />
+        <Keypad t={t} action="/edicola" seriesName="" value="" data={null} suggestion={null} />
       </div>
       <section id="offline-photo" hidden aria-labelledby="offline-photo-subject">
         <a class="back" href="/edicola" id="offline-photo-back">

@@ -188,7 +188,7 @@ collectionRoutes.get('/edicola/:id', async (c) => {
   const missing = latestMissing(entries, MISSING_SHOWN)
   return renderPage(
     c,
-    <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} invalid={invalid} data={data} others={others} missing={missing} />,
+    <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} invalid={invalid} data={data} others={others} missing={missing} entries={entries} />,
   )
 })
 
