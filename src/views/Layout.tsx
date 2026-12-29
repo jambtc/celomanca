@@ -142,8 +142,8 @@ type AppProps = {
   tab: AppTab
   notice?: Notice | null
   back?: { href: string; label: string }
-  /** False when the page sets its own heading. */
-  heading?: boolean
+  /** False when the page sets its own heading; 'hidden' keeps it for screen readers only. */
+  heading?: boolean | 'hidden'
   scripts?: string[]
   children: Child
 }
@@ -166,15 +166,16 @@ export function AppLayout({ title, t, tab, notice, back, heading = true, scripts
         <div class="sheet">
           <header class="topline">
             <Wordmark />
-          </header>
-          <main>
+            {/* On the wordmark line: one line less above the content on a phone. */}
             {back && (
               <a class="back" href={back.href}>
                 <i class="ti ti-chevron-left" aria-hidden="true"></i>
-                {back.label}
+                <span>{back.label}</span>
               </a>
             )}
-            {heading && <h1 class="page-title">{title}</h1>}
+          </header>
+          <main>
+            {heading && <h1 class={heading === 'hidden' ? 'visually-hidden' : 'page-title'}>{title}</h1>}
             <NoticeBox notice={notice} />
             {children}
           </main>

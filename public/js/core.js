@@ -47,6 +47,20 @@ export function latestMissing(series, limit) {
 }
 
 /**
+ * The number the keypad suggests, as the server computes it: the one after the highest regular number
+ * I own, past those marked as not interested. With nothing owned yet, the first of the collection.
+ */
+export function nextToBuy(series) {
+  let next = series.start
+  for (const [value, entry] of Object.entries(series.entries)) {
+    const key = keyFromUrlKey(value)
+    if (key && !key.suffix && entry.s === 'o' && key.number >= next) next = key.number + 1
+  }
+  while (series.entries[String(next)]?.s === 'k') next++
+  return next
+}
+
+/**
  * The series as it is after the purchases still waiting to be sent: those numbers are owned, each
  * marked with how many purchases are queued. The stored copy itself is not changed.
  */

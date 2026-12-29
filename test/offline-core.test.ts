@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fill, keyFromUrlKey, latestMissing, parseKey, resolve, urlKey, withQueued } from '../public/js/core.js'
+import { fill, keyFromUrlKey, latestMissing, nextToBuy, parseKey, resolve, urlKey, withQueued } from '../public/js/core.js'
 
 const series = {
   id: 7,
@@ -26,6 +26,16 @@ describe('offline keys', () => {
     expect(keyFromUrlKey('418-bis')).toEqual({ number: 418, suffix: 'bis' })
     expect(keyFromUrlKey('../x')).toBeNull()
     expect(fill('N. {number} di {n}', { number: '481' })).toBe('N. 481 di {n}')
+  })
+})
+
+describe('offline suggestion', () => {
+  it('suggests the same number as the server, after the purchases waiting to be sent', () => {
+    // Highest owned 481; 482 missing.
+    expect(nextToBuy(series)).toBe(482)
+    // 482 bought offline: 483 is not interested, so 484.
+    expect(nextToBuy(withQueued(series, [queued('482')]))).toBe(484)
+    expect(nextToBuy({ ...series, entries: {} })).toBe(480)
   })
 })
 

@@ -1,5 +1,5 @@
 import type { T } from '../i18n'
-import { computeEntries, type IssueRow } from '../services/collection'
+import { computeEntries, nextToBuy, type IssueRow } from '../services/collection'
 import { lookupData, type LookupAnswer } from '../services/lookup'
 import { Answer, Keypad } from './Lookup'
 import { PublicLayout, type Notice } from './Layout'
@@ -84,7 +84,7 @@ export function HomePage({ t, value, answer, invalid = false, notice, signedIn }
           </div>
           <MarksLegend t={t} />
           <Answer t={t} answer={answer} invalid={invalid} empty={t('Try 481, then 482.')} actionBase={null} last={DEMO_SERIES.last_released_number} />
-          <Keypad t={t} action="/#prova" seriesName={DEMO_SERIES.name} value={value} data={data} />
+          <Keypad t={t} action="/#prova" seriesName={DEMO_SERIES.name} value={value} data={data} suggestion={nextToBuy({ start_number: DEMO_SERIES.start_number }, entries)} />
         </section>
       </div>
 

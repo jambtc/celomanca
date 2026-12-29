@@ -128,6 +128,13 @@ p { margin: 0 0 var(--q); max-width: 62ch; }
 .wordmark:hover { text-decoration: none; color: var(--ink); }
 
 .topline nav { display: flex; gap: var(--q); align-items: center; }
+.topline .wordmark { flex-shrink: 0; }
+/* A long series name shortens with an ellipsis instead of wrapping (screen readers get it whole). */
+.topline .back { margin-bottom: 0; min-width: 0; }
+.topline .back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Newsstand keypad (heading for screen readers only): the keypad needs the height on a phone. */
+.app .topline:has(+ main > h1.visually-hidden:first-child) { margin-bottom: calc(var(--q) / 2); }
+@media (max-width: 699px) { .app .sheet { padding-top: calc(var(--q) / 2); } }
 .topline nav a { font-weight: 700; }
 
 /* ---------- Text ---------- */
@@ -196,7 +203,7 @@ p { margin: 0 0 var(--q); max-width: 62ch; }
   font: 400 17px/1 var(--ui);
   caret-color: var(--red);
 }
-.input::placeholder { color: #6f7fae; }
+.input::placeholder { color: #5f6fa3; }
 .input:focus-visible, .select:focus-visible { border-radius: 8px; }
 .input[aria-invalid="true"] { border-color: var(--red); }
 
@@ -301,7 +308,7 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 /* ---------- Keypad ---------- */
 
 /* minmax(0, 1fr): the input's intrinsic width must never widen the column past the sheet. */
-.lookup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--q); max-width: calc(var(--q) * 15); }
+.lookup { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--q) / 2); max-width: calc(var(--q) * 15); }
 
 .lookup-display {
   display: flex; align-items: center; gap: calc(var(--q) / 2);
@@ -314,6 +321,7 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
   flex: 1; width: 0; min-width: 0; height: calc(var(--q) * 3 - 4px); border: 0; background: transparent;
   font: 700 34px/1 var(--hand); color: var(--ink-deep); caret-color: var(--red);
 }
+.lookup-display input::placeholder { color: #5f6fa3; opacity: 1; }
 .lookup-display input:focus-visible { outline: none; box-shadow: none; }
 .lookup-display:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 7px var(--highlighter); }
 
@@ -331,10 +339,25 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 .key-go:hover { background: var(--ink-deep); }
 .key-wide { grid-column: 1 / -1; }
 .no-js .key-js { display: none; }
+/* Short screens (Safari with its bars, small iPhones): field and keys half a square lower, so the
+   whole keypad and Verifica stay above the tab bar without scrolling. */
+@media (max-height: 760px) {
+  .answer > .answer-empty { font-size: 17px; }
+  .lookup-display { min-height: calc(var(--q) * 2.5); }
+  .lookup-display input { height: calc(var(--q) * 2.5 - 4px); }
+  .key { min-height: calc(var(--q) * 2.5); }
+}
+@media (max-height: 600px) {
+  /* The suggested number in the field already says what to do: the hint stays for screen readers. */
+  .sheet .answer:has(> .answer-empty) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; }
+  .lookup-display { min-height: calc(var(--q) * 2); }
+  .lookup-display input { height: calc(var(--q) * 2 - 4px); }
+  .key { min-height: calc(var(--q) * 2); }
+}
 
 /* ---------- Still missing (above the keypad) ---------- */
 
-.missing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; max-width: calc(var(--q) * 15); margin: 0 0 var(--q); }
+.missing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; max-width: calc(var(--q) * 15); margin: 0 0 calc(var(--q) / 2); }
 .missing-row:empty { display: none; }
 .missing-label { font-size: 16px; font-weight: 700; color: var(--ink-soft); margin-right: 4px; }
 .missing-earlier { font-size: 16px; color: var(--ink-soft); margin-left: 4px; }
@@ -359,7 +382,7 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 .answer-note { font-size: 16px; color: var(--ink-soft); margin: 0; }
 .answer-empty { color: var(--ink-soft); font-family: var(--hand); font-size: 20px; margin: 0; }
 /* Before the first check only the hint line: no space held for an answer that is not there yet. */
-.answer:has(> .answer-empty) { min-height: 0; padding-bottom: var(--q); }
+.answer:has(> .answer-empty) { min-height: 0; padding: 0 0 calc(var(--q) / 2); }
 /* Sent without a readable number: the correction, in red with its icon so colour is not alone. */
 .answer-error { display: flex; align-items: center; gap: calc(var(--q) / 4); color: var(--red-deep); font-weight: 700; margin: 0; }
 .answer:has(> .answer-error) { min-height: 0; padding-bottom: var(--q); }

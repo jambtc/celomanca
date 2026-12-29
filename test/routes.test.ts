@@ -420,6 +420,23 @@ describe('newsstand', () => {
     expect(version?.purchased_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
+  it('suggests the next number to buy and keeps the series name in one place', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { startNumber: 470, lastReleasedNumber: 484 }, userId)
+    expect(await (await get(`/edicola/${id}`, { cookie })).text()).toContain('placeholder="470"')
+    await post(`/serie/${id}/numeri/481/versioni`, { from: 'edicola' }, { cookie })
+    const body = await (await get(`/edicola/${id}`, { cookie })).text()
+    expect(body).toContain('placeholder="482"')
+    // The visible name is the one in the keypad field; the heading is for screen readers.
+    expect(body).toContain('<h1 class="visually-hidden">Dylan Dog</h1>')
+    // The back link sits on the wordmark line.
+    expect(body).toMatch(/<header class="topline">.*class="back".*<\/header>/s)
+  })
+
+  it('suggests the next number on the demo keypad too', async () => {
+    expect(await (await get('/')).text()).toContain('placeholder="484"')
+  })
+
   it('goes straight to the keypad with a single followed series', async () => {
     const { id: userId, cookie } = await signIn()
     const id = await addSeries(db, {}, userId)
