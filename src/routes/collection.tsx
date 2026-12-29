@@ -186,9 +186,25 @@ collectionRoutes.get('/edicola/:id', async (c) => {
   const invalid = sent !== undefined && !key
   const data = lookupData(series, entries, labels, `/serie/${series.id}/numeri/`, keypadText(t), photos)
   const missing = latestMissing(entries, MISSING_SHOWN)
+  // Just bought (?v= from "L'ho comprato"): the photo of that cover, if it has none yet, is the next step.
+  const bought = key ? entries.find((entry) => entry.number === key.number && entry.suffix === key.suffix)?.issue : undefined
+  const fresh = bought ? versions.find((version) => String(version.id) === c.req.query('v') && version.issue_id === bought.id && version.photo_type === null) : undefined
+  const photoHref = key && fresh ? `/serie/${series.id}/numeri/${urlKey(key)}/versioni/${fresh.id}/foto?from=edicola` : null
   return renderPage(
     c,
-    <EdicolaSeriesPage t={t} notice={noticeFrom(c, t)} series={series} value={value} answer={answer} invalid={invalid} data={data} others={others} missing={missing} entries={entries} />,
+    <EdicolaSeriesPage
+      t={t}
+      notice={noticeFrom(c, t)}
+      series={series}
+      value={value}
+      answer={answer}
+      invalid={invalid}
+      data={data}
+      others={others}
+      missing={missing}
+      entries={entries}
+      photoHref={photoHref}
+    />,
   )
 })
 
@@ -344,6 +360,8 @@ collectionRoutes.post('/serie/:id/numeri/:key/versioni', async (c) => {
   if (!parsed.success) return redirectWith(c, back, 'invalid', extra)
   const input = fromEdicola ? { purchasedOn: todayInItaly() } : parsed.data
   const result = await addVersion(c.env.DB, params.series.id, params.key, input)
+  // The keypad then offers the photo of the cover just bought (issue #10).
+  if (fromEdicola && result.versionId !== undefined) extra.v = String(result.versionId)
   return redirectWith(c, back, result.ok ? 'version_added' : 'version_limit', extra)
 })
 
@@ -385,6 +403,7 @@ collectionRoutes.get('/serie/:id/numeri/:key/versioni/:versionId/foto', async (c
       issueTitle={params.issue?.title ?? null}
       index={params.index}
       base={params.base}
+      fromEdicola={c.req.query('from') === 'edicola'}
     />,
   )
 })
@@ -429,7 +448,9 @@ collectionRoutes.post('/serie/:id/numeri/:key/versioni/:versionId/foto', async (
   if (body instanceof Response) return body
   const refused = await storePhoto(c, body, params.series.id, params.key, params.version.id)
   if (refused) return refused
-  return c.json({ ok: true, redirect: `${params.base}?msg=photo_saved` })
+  // From the newsstand: back to an empty keypad, ready for the next number.
+  const next = c.req.query('from') === 'edicola' ? `/edicola/${params.series.id}` : params.base
+  return c.json({ ok: true, redirect: `${next}?msg=photo_saved` })
 })
 
 /**

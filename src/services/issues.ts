@@ -100,7 +100,13 @@ export async function getIssue(db: D1Database, seriesId: number, key: IssueKey):
  * Adds a cover I own. With a clientRef (purchase queued offline) a repeated delivery records nothing
  * new and still answers ok, so retries never create duplicates.
  */
-export async function addVersion(db: D1Database, seriesId: number, key: IssueKey, input: VersionInput, clientRef: string | null = null): Promise<{ ok: boolean }> {
+export async function addVersion(
+  db: D1Database,
+  seriesId: number,
+  key: IssueKey,
+  input: VersionInput,
+  clientRef: string | null = null,
+): Promise<{ ok: boolean; versionId?: number }> {
   const now = nowSeconds()
   const statements = [
     db
@@ -121,7 +127,7 @@ export async function addVersion(db: D1Database, seriesId: number, key: IssueKey
   const bump = bumpLastReleased(db, seriesId, [key], now)
   if (bump) statements.push(bump)
   const results = (await db.batch(statements)) as D1Result[]
-  if (Number(results[1]?.meta.changes ?? 0) === 1) return { ok: true }
+  if (Number(results[1]?.meta.changes ?? 0) === 1) return { ok: true, versionId: Number(results[1]!.meta.last_row_id) }
   if (clientRef === null) return { ok: false }
   return { ok: (await versionByRef(db, seriesId, key, clientRef)) !== null }
 }

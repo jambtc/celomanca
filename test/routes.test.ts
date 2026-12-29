@@ -412,7 +412,7 @@ describe('newsstand', () => {
     expect(await (await get(`/edicola/${id}?n=`, { cookie })).text()).toContain('class="answer-error" role="alert"')
 
     const bought = await post(`/serie/${id}/numeri/481/versioni`, { from: 'edicola' }, { cookie })
-    expect(bought.headers.get('location')).toBe(`/edicola/${id}?n=481&msg=version_added`)
+    expect(bought.headers.get('location')).toMatch(new RegExp(`^/edicola/${id}\\?n=481&v=\\d+&msg=version_added$`))
     const body = await (await get(`/edicola/${id}?n=481`, { cookie })).text()
     expect(body).toContain('answer answer-owned')
     expect(body).toContain('Aggiungi versione')
@@ -571,6 +571,34 @@ describe('cover photos', () => {
     const version = await db.prepare('SELECT v.id FROM issue_version v JOIN issue i ON i.id = v.issue_id WHERE i.series_id = ? ORDER BY v.id DESC').bind(id).first<{ id: number }>()
     return { userId, cookie, id, versionId: version!.id, photo: `/serie/${id}/numeri/481/versioni/${version!.id}/foto` }
   }
+
+  it('goes from the purchase at the newsstand to the photo and back to the keypad', async () => {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { lastReleasedNumber: 484 }, userId)
+    const bought = await post(`/serie/${id}/numeri/481/versioni`, { from: 'edicola' }, { cookie })
+    const location = bought.headers.get('location')!
+    const versionId = new URL(location, LOCAL).searchParams.get('v')!
+    const photo = `/serie/${id}/numeri/481/versioni/${versionId}/foto`
+
+    // Right after the purchase the answer offers the photo of that cover.
+    const answer = await (await get(location, { cookie })).text()
+    expect(answer).toContain(`href="${photo}?from=edicola"`)
+    expect(answer).toContain('Aggiungi la foto')
+    // Not on a plain check, nor with somebody else's version number.
+    expect(await (await get(`/edicola/${id}?n=481`, { cookie })).text()).not.toContain('Aggiungi la foto')
+    expect(await (await get(`/edicola/${id}?n=482&v=${versionId}`, { cookie })).text()).not.toContain('Aggiungi la foto')
+
+    // The photo page opened from there goes back to the number, and saving returns to the keypad.
+    const page = await (await get(`${photo}?from=edicola`, { cookie })).text()
+    expect(page).toContain(`href="/edicola/${id}?n=481"`)
+    expect(page).toContain('Torna al numero')
+    expect(page).toContain(`"action":"${photo}?from=edicola"`)
+    const saved = await upload(`${photo}?from=edicola`, { cover: WEBP, thumb: WEBP }, { cookie })
+    expect(await saved.json()).toEqual({ ok: true, redirect: `/edicola/${id}?msg=photo_saved` })
+
+    // With its photo, the cover is no longer offered for one.
+    expect(await (await get(location, { cookie })).text()).not.toContain('Aggiungi la foto')
+  })
 
   it('stores the cover and its thumbnail, and shows them only to their owner', async () => {
     const { userId, cookie, id, versionId, photo } = await withVersion()
