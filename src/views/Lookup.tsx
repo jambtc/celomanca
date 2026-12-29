@@ -93,6 +93,8 @@ type AnswerProps = {
   actionBase: string | null
   /** The keypad was sent without a readable number. */
   invalid?: boolean
+  /** Right after "L'ho comprato": the photo page of that cover, offered as the next step. */
+  photoHref?: string | null
 }
 
 export function noteText(t: T, answer: LookupAnswer, last: number | null): string | null {
@@ -103,7 +105,7 @@ export function noteText(t: T, answer: LookupAnswer, last: number | null): strin
   return null
 }
 
-export function Answer({ t, answer, empty, actionBase, last, invalid = false }: AnswerProps & { last: number | null }) {
+export function Answer({ t, answer, empty, actionBase, last, invalid = false, photoHref = null }: AnswerProps & { last: number | null }) {
   return (
     <section id="lookup-answer" class={`answer${answer ? ` answer-${answer.state}` : ''}`} aria-live="polite">
       {answer ? (
@@ -121,6 +123,13 @@ export function Answer({ t, answer, empty, actionBase, last, invalid = false }: 
             </div>
           )}
           {noteText(t, answer, last) && <p class="answer-note">{noteText(t, answer, last)}</p>}
+          {/* As on the offline newsstand: the photo comes first, above "Add version". */}
+          {photoHref && (
+            <a class="btn btn-big btn-primary" href={photoHref}>
+              <i class="ti ti-camera" aria-hidden="true"></i>
+              {t('Add the photo')}
+            </a>
+          )}
           {actionBase && answer.state !== 'skipped' && (
             <form method="post" action={`${actionBase}${urlKey(answer.key)}/versioni`}>
               <input type="hidden" name="from" value="edicola" />

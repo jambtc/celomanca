@@ -47,16 +47,26 @@ type SeriesProps = {
   missing: { shown: Entry[]; earlier: number }
   /** Every entry of the series, for the number the keypad suggests. */
   entries: Entry[]
+  /** Photo page of the cover just bought, when it has no photo yet. */
+  photoHref?: string | null
 }
 
 /** Newsstand, step two: the keypad for one series, answer and the latest missing numbers above it. */
-export function EdicolaSeriesPage({ t, notice, series, value, answer, invalid = false, data, others, missing, entries }: SeriesProps) {
+export function EdicolaSeriesPage({ t, notice, series, value, answer, invalid = false, data, others, missing, entries, photoHref = null }: SeriesProps) {
   const back = others ? { href: '/edicola', label: t('Other series') } : { href: `/serie/${series.id}`, label: t('Series page') }
   // The series name is already written in the keypad field: the heading stays for screen readers only,
   // so the whole keypad fits on a phone screen.
   return (
     <AppLayout title={series.name} t={t} tab="edicola" notice={notice} back={back} heading="hidden" scripts={['/js/keypad.js']}>
-      <Answer t={t} answer={answer} invalid={invalid} empty={t('Type the number on the cover.')} actionBase={data.actionBase} last={series.last_released_number} />
+      <Answer
+        t={t}
+        answer={answer}
+        invalid={invalid}
+        empty={t('Type the number on the cover.')}
+        actionBase={data.actionBase}
+        last={series.last_released_number}
+        photoHref={photoHref}
+      />
       <MissingRow t={t} missing={missing} href={`/serie/${series.id}`} />
       <Keypad t={t} action={`/edicola/${series.id}`} seriesName={series.name} value={value} data={data} suggestion={nextToBuy(series, entries)} />
     </AppLayout>
