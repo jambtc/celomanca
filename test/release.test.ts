@@ -26,6 +26,9 @@ describe('release dates', () => {
     expect(expectedOn(anchored, 484)).toBe('2027-01-26')
     expect(expectedOn(anchored, 482)).toBeNull()
     expect(expectedOn({ ...anchored, frequency: 'bimonthly' }, 484)).toBe('2027-02-26')
+    // Yearly (specials): the same month a year later, on the release day.
+    expect(expectedOn({ ...anchored, frequency: 'annual' }, 484)).toBe('2027-12-26')
+    expect(expectedOn({ ...anchored, frequency: 'annual' }, 485)).toBe('2028-12-26')
     // Irregular: only the date given by hand.
     expect(expectedOn({ ...anchored, frequency: 'irregular' }, 484)).toBeNull()
     expect(nextRelease(anchored)).toEqual({ number: 483, on: '2026-12-23' })

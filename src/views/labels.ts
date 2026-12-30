@@ -6,6 +6,7 @@ export function frequencyLabel(t: T, frequency: Frequency): string {
   const labels: Record<Frequency, string> = {
     monthly: t('Monthly'),
     bimonthly: t('Every two months'),
+    annual: t('Yearly'),
     irregular: t('Irregular'),
   }
   return labels[frequency]

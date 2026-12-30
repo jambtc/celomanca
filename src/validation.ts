@@ -25,7 +25,7 @@ const price = z
     return cents
   })
 
-export const FREQUENCIES = ['monthly', 'bimonthly', 'irregular'] as const
+export const FREQUENCIES = ['monthly', 'bimonthly', 'annual', 'irregular'] as const
 export type Frequency = (typeof FREQUENCIES)[number]
 
 export const seriesSchema = z

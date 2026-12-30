@@ -304,6 +304,19 @@ describe('collection', () => {
     expect(body).toContain('Mancano: 3')
   })
 
+  it('offers a yearly series in the form and keeps it', async () => {
+    const { cookie } = await signIn()
+    const form = await (await get('/serie/nuova', { cookie })).text()
+    expect(form).toMatch(/<option value="annual"[^>]*>Annuale<\/option>/)
+    const created = await post('/serie', { name: 'Dylan Dog Speciale', frequency: 'annual', startNumber: '1', lastReleasedNumber: '2' }, { cookie })
+    expect(created.status).toBe(303)
+    const location = created.headers.get('location')!
+    const page = await (await get(location, { cookie })).text()
+    expect(page).toContain('Annuale')
+    const edit = await (await get(location.replace(/\?.*$/, '/modifica'), { cookie })).text()
+    expect(edit).toMatch(/<option value="annual" selected[^>]*>Annuale<\/option>/)
+  })
+
   it('applies a bulk list and reports the counts', async () => {
     const { id: userId, cookie } = await signIn()
     const id = await addSeries(db, { lastReleasedNumber: 5 }, userId)
