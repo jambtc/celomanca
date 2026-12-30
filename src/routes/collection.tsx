@@ -45,7 +45,7 @@ import { nowSeconds } from '../lib/db'
 import { createSeries, deleteSeries, getSeries, listAllIssues, listIssues, listSeries, listSeriesWithSummary, setFollowed, updateSeries } from '../services/series'
 import { SESSION_COOKIE } from '../services/session'
 import { deleteUser, findUserById, setPassword } from '../services/users'
-import { bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, photoTextSchema, purchasePhotoSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
+import { browseMarkSchema, bulkSchema, changePasswordSchema, deleteAccountSchema, deleteSeriesSchema, idParam, issueSchema, photoTextSchema, purchasePhotoSchema, purchaseSchema, seriesSchema, versionSchema } from '../validation'
 import { AccountPage } from '../views/AccountPage'
 import { CollectionPage } from '../views/CollectionPage'
 import { EdicolaIndexPage, EdicolaSeriesPage } from '../views/EdicolaPages'
@@ -55,6 +55,7 @@ import { PhotoPage } from '../views/PhotoPage'
 import { NotFoundPage } from '../views/NotFoundPage'
 import { SeriesFormPage } from '../views/SeriesFormPage'
 import { SeriesPage } from '../views/SeriesPage'
+import { BrowsePage, slideId, type CoverUrls } from '../views/BrowsePage'
 import { BulkPage } from '../views/BulkPage'
 import { clientIp, formFields, noticeFrom, redirectWith, renderPage, startSession } from './helpers'
 
@@ -97,6 +98,18 @@ function photosFor(versions: VersionRow[]): (entry: Entry) => string[] {
     (version) => version.issue_id,
   )
   return (entry) => (entry.issue ? (byIssue.get(entry.issue.id) ?? []).map((version) => photoUrl(version, 'thumb')) : [])
+}
+
+/** The first cover I photographed of each issue, thumbnail and full size, for Browse. */
+function coversFor(versions: VersionRow[]): (entry: Entry) => CoverUrls | null {
+  const byIssue = Map.groupBy(
+    versions.filter((version) => version.photo_type !== null),
+    (version) => version.issue_id,
+  )
+  return (entry) => {
+    const first = entry.issue ? byIssue.get(entry.issue.id)?.[0] : undefined
+    return first ? { thumb: photoUrl(first, 'thumb'), cover: photoUrl(first, 'cover') } : null
+  }
 }
 
 /** Today in Italy: the purchase date of an issue bought at the newsstand, the day releases are counted to. */
@@ -246,6 +259,37 @@ collectionRoutes.get('/serie/:id', async (c) => {
       today={todayInItaly()}
     />,
   )
+})
+
+// Browse: the series one cover at a time
+
+collectionRoutes.get('/serie/:id/sfoglia', async (c) => {
+  await catchUp(c)
+  const series = await seriesParam(c)
+  if (!series) return notFound(c)
+  const [issues, versions] = await Promise.all([listIssues(c.env.DB, series.id), listSeriesVersions(c.env.DB, series.id)])
+  const entries = computeEntries(series, issues)
+  // "Go to number" without JavaScript: the page again, at that cover.
+  const sent = c.req.query('n')
+  if (sent !== undefined) {
+    const key = parseLookup(sent.slice(0, 16))
+    const found = key ? entries.find((entry) => entry.number === key.number && entry.suffix === key.suffix) : undefined
+    if (!found) return redirectWith(c, `/serie/${series.id}/sfoglia`, 'not_in_series')
+    return c.redirect(`/serie/${series.id}/sfoglia#${slideId(found)}`, 303)
+  }
+  return renderPage(c, <BrowsePage t={t} notice={noticeFrom(c, t)} series={series} entries={entries} covers={coversFor(versions)} />)
+})
+
+/** Marks one issue from Browse, then back to the same cover. Nothing here deletes a purchase or a photo. */
+collectionRoutes.post('/serie/:id/sfoglia/:key', async (c) => {
+  const params = await issueParams(c)
+  if (!params) return notFound(c)
+  const back = `/serie/${params.series.id}/sfoglia`
+  const parsed = browseMarkSchema.safeParse(await formFields(c))
+  if (!parsed.success) return redirectWith(c, back, 'invalid')
+  await applyBulk(c.env.DB, params.series.id, [params.key], parsed.data.action)
+  const code = parsed.data.action === 'owned' ? 'version_added' : 'unskipped'
+  return c.redirect(`${back}?msg=${code}#${slideId(params.key)}`, 303)
 })
 
 collectionRoutes.get('/serie/:id/modifica', async (c) => {

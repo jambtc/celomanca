@@ -300,6 +300,84 @@ a.num:hover { text-decoration: none; background-color: rgba(255, 228, 92, 0.55);
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
 .legend .num { min-width: calc(var(--q) * 1.5); height: calc(var(--q) * 1.5); font-size: 16px; }
 
+/* Browse and the covers switch, side by side on the heading's line. */
+.section-tools { display: flex; align-items: center; gap: calc(var(--q) / 2); }
+
+/* ---------- Browse: the series one cover at a time ---------- */
+
+/*
+ * A strip that snaps on each cover, the next ones peeking at the sides. The cover is as wide as the
+ * phone allows once the number, its mark and the buttons have their lines (17 squares).
+ */
+.browse-track {
+  --slide: clamp(calc(var(--q) * 6), calc((100vh - var(--q) * 17) * 2 / 3), min(60vw, calc(var(--q) * 12)));
+  position: relative;
+  display: grid; grid-auto-flow: column; grid-auto-columns: var(--slide);
+  gap: calc(var(--q) / 2);
+  margin: 0; padding: 0 calc((100% - var(--slide)) / 2) calc(var(--q) / 2);
+  list-style: none;
+  overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin; scrollbar-color: var(--rule) transparent;
+}
+@supports (height: 100svh) {
+  .browse-track { --slide: clamp(calc(var(--q) * 6), calc((100svh - var(--q) * 17) * 2 / 3), min(60vw, calc(var(--q) * 12))); }
+}
+.browse-track.is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+
+.browse-slide {
+  scroll-snap-align: center;
+  display: grid; justify-items: center; align-content: start;
+  min-width: 0;
+  text-align: center;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* With JavaScript the covers at the sides step back; a tap on one brings it to the middle. */
+.browse-live .browse-slide:not(.is-current) { opacity: 0.45; transform: scale(0.92); cursor: pointer; }
+
+.browse-cover {
+  display: block; width: 100%; aspect-ratio: 2 / 3;
+  border: 2px solid var(--ink); border-radius: 8px;
+  background: var(--paper-strong);
+  overflow: hidden;
+  color: inherit; text-decoration: none;
+}
+.browse-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.browse-nophoto {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  height: 100%;
+  font-size: 16px; font-weight: 700; color: var(--pencil);
+}
+.browse-nophoto .ti { font-size: 26px; }
+/* Missing: a dashed red frame, the gap left in the collection. */
+.browse-missing .browse-cover { border-style: dashed; border-color: var(--red); }
+.browse-missing .browse-nophoto { color: var(--red); }
+.browse-skipped .browse-cover { border-color: var(--pencil); }
+
+/* The number with its mark, as on the page: circled, underlined in red, struck in pencil. */
+.browse-number {
+  margin: calc(var(--q) / 2) 0 0; padding: 0 12px;
+  font: 700 40px/calc(var(--q) * 2) var(--hand);
+  background-repeat: no-repeat;
+}
+.browse-number small { font-size: 20px; margin-left: 2px; }
+.browse-owned .browse-number { color: var(--ink); background-image: url("../img/marks/circle-b.svg"); background-size: 100% 100%; }
+.browse-missing .browse-number { color: var(--red); background-image: url("../img/marks/underline.svg"); background-size: 100% 12px; background-position: 50% 100%; }
+.browse-skipped .browse-number { color: var(--pencil); font-weight: 400; background-image: url("../img/marks/strike.svg"); background-size: 100% 100%; }
+.browse-state { margin: 0; font-size: 16px; font-weight: 700; }
+.browse-owned .browse-state { color: var(--ink); }
+.browse-missing .browse-state { color: var(--red); }
+.browse-skipped .browse-state { color: var(--pencil); }
+.browse-title { margin: 0; max-width: 100%; font-size: 16px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.browse-mark { margin-top: calc(var(--q) / 2); }
+
+.browse-nav { display: flex; justify-content: center; gap: calc(var(--q) / 2); margin-top: calc(var(--q) / 2); }
+.browse-nav[hidden] { display: none; }
+.browse-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--q) / 2); margin-top: var(--q); }
+.browse-jump { display: flex; gap: calc(var(--q) / 2); }
+.browse-jump .input { width: calc(var(--q) * 4); }
+@media (prefers-reduced-motion: reduce) { .browse-slide { transition: none; } }
+
 .tally { display: flex; flex-wrap: wrap; gap: 0 var(--q); font-weight: 700; }
 .tally .owned { color: var(--ink); }
 .tally .missing { color: var(--red); }

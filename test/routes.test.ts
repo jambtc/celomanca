@@ -416,6 +416,84 @@ describe('collection', () => {
   })
 })
 
+describe('browse', () => {
+  /** Dylan Dog 1-4: 1 bought with a photo, 2 bought with a title, 3 missing, 4 not interested. */
+  async function browseSeries() {
+    const { id: userId, cookie } = await signIn()
+    const id = await addSeries(db, { name: 'Dylan Dog', startNumber: 1, lastReleasedNumber: 4 }, userId)
+    await post(`/serie/${id}/numeri`, { numbers: '1, 2', action: 'owned' }, { cookie })
+    await post(`/serie/${id}/numeri`, { numbers: '4', action: 'skipped' }, { cookie })
+    await db.prepare("UPDATE issue SET title = 'Lo sguardo' WHERE series_id = ? AND number = 2").bind(id).run()
+    await db
+      .prepare("UPDATE issue_version SET photo_type = 'image/webp', photo_at = 7 WHERE issue_id = (SELECT id FROM issue WHERE series_id = ? AND number = 1)")
+      .bind(id)
+      .run()
+    return { id, cookie }
+  }
+  const versionsOf = async (id: number, number: number) =>
+    (await db.prepare('SELECT COUNT(*) AS n FROM issue_version v JOIN issue i ON i.id = v.issue_id WHERE i.series_id = ? AND i.number = ?').bind(id, number).first<{ n: number }>())!.n
+
+  it('opens from All issues and shows every number with its cover, mark and title', async () => {
+    const { id, cookie } = await browseSeries()
+    const series = await (await get(`/serie/${id}`, { cookie })).text()
+    expect(series).toMatch(new RegExp(`<div class="section-tools"><a class="btn" href="/serie/${id}/sfoglia">`))
+    const page = await get(`/serie/${id}/sfoglia`, { cookie })
+    expect(page.status).toBe(200)
+    const body = await page.text()
+    expect(body).toContain('<h1 class="visually-hidden">Sfoglia Dylan Dog</h1>')
+    expect(body).toContain('class="browse-slide browse-owned" id="n-1"')
+    expect(body).toContain('class="browse-slide browse-owned" id="n-2"')
+    expect(body).toContain('class="browse-slide browse-missing" id="n-3"')
+    expect(body).toContain('class="browse-slide browse-skipped" id="n-4"')
+    expect(body).toMatch(/srcset="\/foto\/\d+\/thumb\?v=7 320w, \/foto\/\d+\/cover\?v=7 1600w"/)
+    expect(body).toContain('Lo sguardo')
+    expect(body).toContain('Nessuna foto')
+    expect(body).toContain('data-browse-to="n-3"')
+    expect(body).toContain('src="/js/browse.js"')
+    // Only the missing issue offers "Got it", only the one not wanted offers "I miss it".
+    expect(body.match(/action="\/serie\/\d+\/sfoglia\/\d+"/g)).toEqual([`action="/serie/${id}/sfoglia/3"`, `action="/serie/${id}/sfoglia/4"`])
+  })
+
+  it('marks got it and I miss it, back on the same cover, and never deletes a purchase', async () => {
+    const { id, cookie } = await browseSeries()
+    const bought = await post(`/serie/${id}/sfoglia/3`, { action: 'owned' }, { cookie })
+    expect(bought.status).toBe(303)
+    expect(bought.headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=version_added#n-3`)
+    expect(await versionsOf(id, 3)).toBe(1)
+
+    const wanted = await post(`/serie/${id}/sfoglia/4`, { action: 'missing' }, { cookie })
+    expect(wanted.headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=unskipped#n-4`)
+    const body = await (await get(`/serie/${id}/sfoglia?msg=unskipped`, { cookie })).text()
+    expect(body).toContain('Di nuovo tra i mancanti.')
+    expect(body).toContain('class="browse-slide browse-owned" id="n-3"')
+    expect(body).toContain('class="browse-slide browse-missing" id="n-4"')
+
+    // On an issue I have, "I miss it" changes nothing: the purchase and its photo stay.
+    await post(`/serie/${id}/sfoglia/1`, { action: 'missing' }, { cookie })
+    expect(await versionsOf(id, 1)).toBe(1)
+    expect((await post(`/serie/${id}/sfoglia/2`, { action: 'skipped' }, { cookie })).headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=invalid`)
+  })
+
+  it('goes to a number of the series, or says it is not there', async () => {
+    const { id, cookie } = await browseSeries()
+    const found = await get(`/serie/${id}/sfoglia?n=3`, { cookie })
+    expect(found.status).toBe(303)
+    expect(found.headers.get('location')).toBe(`/serie/${id}/sfoglia#n-3`)
+    const missing = await get(`/serie/${id}/sfoglia?n=99`, { cookie })
+    expect(missing.headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=not_in_series`)
+    expect(await (await get(`/serie/${id}/sfoglia?msg=not_in_series`, { cookie })).text()).toContain('Questo numero non è nella serie.')
+  })
+
+  it('keeps other users out and refuses marks sent from another site', async () => {
+    const { id, cookie } = await browseSeries()
+    const other = await signIn('other@example.com')
+    expect((await get(`/serie/${id}/sfoglia`, { cookie: other.cookie })).status).toBe(404)
+    expect((await post(`/serie/${id}/sfoglia/3`, { action: 'owned' }, { cookie: other.cookie })).status).toBe(404)
+    expect((await post(`/serie/${id}/sfoglia/3`, { action: 'owned' }, { cookie, origin: 'https://evil.example' })).status).toBe(403)
+    expect(await versionsOf(id, 3)).toBe(0)
+  })
+})
+
 describe('newsstand', () => {
   it('answers got it or missing and marks a purchase with today', async () => {
     const { id: userId, cookie } = await signIn()

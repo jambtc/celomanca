@@ -55,6 +55,9 @@ export const bulkSchema = z.object({
   price: optional(price),
 })
 
+/** A mark set from Browse: "got it" on a missing issue, "I miss it" on one marked not interested. */
+export const browseMarkSchema = z.object({ action: z.enum(['owned', 'missing']) })
+
 export const versionSchema = z.object({
   label: optional(text(60)),
   purchasedOn: optional(isoDate),
