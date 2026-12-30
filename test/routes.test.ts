@@ -450,6 +450,10 @@ describe('browse', () => {
     expect(body).toContain('Nessuna foto')
     expect(body).toContain('data-browse-to="n-3"')
     expect(body).toContain('src="/js/browse.js"')
+    // One row of controls under the cover; the arrows wait for JavaScript, "go to number" does not.
+    expect(body).toMatch(/<div class="browse-controls"><button type="button" class="btn btn-arrow" id="browse-prev" aria-label="Precedente"[^>]*hidden/)
+    expect(body).toMatch(/id="browse-next" aria-label="Successivo"[^>]*hidden/)
+    expect(body).toMatch(/<form class="browse-jump"[^>]*>.*>Vai<\/button><\/form>/s)
     // Only the missing issue offers "Got it", only the one not wanted offers "I miss it".
     expect(body.match(/action="\/serie\/\d+\/sfoglia\/\d+"/g)).toEqual([`action="/serie/${id}/sfoglia/3"`, `action="/serie/${id}/sfoglia/4"`])
   })
@@ -458,13 +462,14 @@ describe('browse', () => {
     const { id, cookie } = await browseSeries()
     const bought = await post(`/serie/${id}/sfoglia/3`, { action: 'owned' }, { cookie })
     expect(bought.status).toBe(303)
-    expect(bought.headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=version_added#n-3`)
+    expect(bought.headers.get('location')).toBe(`/serie/${id}/sfoglia?a=3&msg=version_added`)
     expect(await versionsOf(id, 3)).toBe(1)
 
     const wanted = await post(`/serie/${id}/sfoglia/4`, { action: 'missing' }, { cookie })
-    expect(wanted.headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=unskipped#n-4`)
-    const body = await (await get(`/serie/${id}/sfoglia?msg=unskipped`, { cookie })).text()
+    expect(wanted.headers.get('location')).toBe(`/serie/${id}/sfoglia?a=4&msg=unskipped`)
+    const body = await (await get(`/serie/${id}/sfoglia?a=4&msg=unskipped`, { cookie })).text()
     expect(body).toContain('Di nuovo tra i mancanti.')
+    expect(body).toContain('id="browse-track" data-start="n-4"')
     expect(body).toContain('class="browse-slide browse-owned" id="n-3"')
     expect(body).toContain('class="browse-slide browse-missing" id="n-4"')
 
@@ -478,7 +483,16 @@ describe('browse', () => {
     const { id, cookie } = await browseSeries()
     const found = await get(`/serie/${id}/sfoglia?n=3`, { cookie })
     expect(found.status).toBe(303)
-    expect(found.headers.get('location')).toBe(`/serie/${id}/sfoglia#n-3`)
+    expect(found.headers.get('location')).toBe(`/serie/${id}/sfoglia?a=3`)
+    expect(await (await get(`/serie/${id}/sfoglia?a=3`, { cookie })).text()).toContain('data-start="n-3"')
+    // No anchors in Browse: Safari would scroll the page down to them and hide the top.
+    const plain = await (await get(`/serie/${id}/sfoglia`, { cookie })).text()
+    expect(plain).not.toContain('data-start=')
+    expect(plain).not.toMatch(/href="#n-/)
+    expect(plain).toContain(`href="/serie/${id}/sfoglia?a=3" data-browse-to="n-3"`)
+    // A cover that is not in the series opens at the first one, with no error.
+    for (const at of ['99', 'x', '3-'])
+      expect(await (await get(`/serie/${id}/sfoglia?a=${at}`, { cookie })).text()).not.toContain('data-start=')
     const missing = await get(`/serie/${id}/sfoglia?n=99`, { cookie })
     expect(missing.headers.get('location')).toBe(`/serie/${id}/sfoglia?msg=not_in_series`)
     expect(await (await get(`/serie/${id}/sfoglia?msg=not_in_series`, { cookie })).text()).toContain('Questo numero non è nella serie.')

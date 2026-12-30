@@ -3,18 +3,19 @@
 // without reloading, and keeps the address on the cover in the middle.
 ;(() => {
   const track = document.getElementById('browse-track')
-  const nav = document.getElementById('browse-nav')
-  if (!track || !nav) return
-  const slides = [...track.children]
-  if (slides.length === 0) return
   const prev = document.getElementById('browse-prev')
   const next = document.getElementById('browse-next')
+  if (!track || !prev || !next) return
+  const slides = [...track.children]
+  if (slides.length === 0) return
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
   let current = -1
-  // Opened at a cover (after a mark, or from a link): the strip goes there, the page stays at the top.
-  // Taking the anchor off the address stops the browser from jumping down to it while it loads.
-  const startId = location.hash.slice(1)
-  if (startId) {
+  // Opened at a cover (after a mark, "go to number" or a reload): the strip goes there, the page stays
+  // at the top. The server says which in data-start; an old address with an anchor still works, and
+  // loses the anchor, which Safari would scroll the page down to.
+  let startId = track.dataset.start ?? ''
+  if (location.hash) {
+    startId = location.hash.slice(1)
     history.replaceState(null, '', location.pathname + location.search)
     window.scrollTo(0, 0)
   }
@@ -43,10 +44,9 @@
     next.disabled = index === slides.length - 1
     follow()
   }
-  // The address follows the cover (and drops a message already read), so a reload stays here. Not
-  // while the page loads: the browser would jump down to that anchor when loading ends.
+  // The address follows the cover (and drops a message already read), so a reload stays here.
   const follow = () => {
-    if (document.readyState === 'complete') history.replaceState(null, '', `${location.pathname}#${slides[current].id}`)
+    if (document.readyState === 'complete') history.replaceState(null, '', `${location.pathname}?a=${slides[current].id.slice(2)}`)
   }
   if (document.readyState !== 'complete') window.addEventListener('load', follow, { once: true })
 
@@ -148,7 +148,8 @@
   })
 
   track.classList.add('browse-live')
-  nav.hidden = false
+  prev.hidden = false
+  next.hidden = false
   const start = indexOf(startId)
   go(start >= 0 ? start : 0, false)
 })()

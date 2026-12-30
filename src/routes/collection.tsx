@@ -269,15 +269,21 @@ collectionRoutes.get('/serie/:id/sfoglia', async (c) => {
   if (!series) return notFound(c)
   const [issues, versions] = await Promise.all([listIssues(c.env.DB, series.id), listSeriesVersions(c.env.DB, series.id)])
   const entries = computeEntries(series, issues)
+  const inSeries = (key: IssueKey | null) => (key ? entries.find((entry) => entry.number === key.number && entry.suffix === key.suffix) : undefined)
   // "Go to number" without JavaScript: the page again, at that cover.
   const sent = c.req.query('n')
   if (sent !== undefined) {
-    const key = parseLookup(sent.slice(0, 16))
-    const found = key ? entries.find((entry) => entry.number === key.number && entry.suffix === key.suffix) : undefined
+    const found = inSeries(parseLookup(sent.slice(0, 16)))
     if (!found) return redirectWith(c, `/serie/${series.id}/sfoglia`, 'not_in_series')
-    return c.redirect(`/serie/${series.id}/sfoglia#${slideId(found)}`, 303)
+    return c.redirect(`/serie/${series.id}/sfoglia?a=${urlKey(found)}`, 303)
   }
-  return renderPage(c, <BrowsePage t={t} notice={noticeFrom(c, t)} series={series} entries={entries} covers={coversFor(versions)} />)
+  // The cover to open at goes in the query, never in an anchor: Safari on the iPhone would scroll the
+  // page down to an anchor and hide the top under the status bar.
+  const at = inSeries(parseUrlKey(c.req.query('a') ?? ''))
+  return renderPage(
+    c,
+    <BrowsePage t={t} notice={noticeFrom(c, t)} series={series} entries={entries} covers={coversFor(versions)} start={at ? slideId(at) : undefined} />,
+  )
 })
 
 /** Marks one issue from Browse, then back to the same cover. Nothing here deletes a purchase or a photo. */
@@ -289,7 +295,7 @@ collectionRoutes.post('/serie/:id/sfoglia/:key', async (c) => {
   if (!parsed.success) return redirectWith(c, back, 'invalid')
   await applyBulk(c.env.DB, params.series.id, [params.key], parsed.data.action)
   const code = parsed.data.action === 'owned' ? 'version_added' : 'unskipped'
-  return c.redirect(`${back}?msg=${code}#${slideId(params.key)}`, 303)
+  return c.redirect(`${back}?a=${urlKey(params.key)}&msg=${code}`, 303)
 })
 
 collectionRoutes.get('/serie/:id/modifica', async (c) => {

@@ -13,9 +13,11 @@ type Props = {
   series: SeriesRow
   entries: Entry[]
   covers: (entry: Entry) => CoverUrls | null
+  /** The slide to open at, after a mark or "go to number". */
+  start?: string
 }
 
-/** Where a slide is on the page: the address of "go to this number" without JavaScript. */
+/** A slide's id on the page; the address that opens at it is ?a=, see the route. */
 export const slideId = (key: IssueKey) => `n-${urlKey(key)}`
 
 /**
@@ -23,7 +25,7 @@ export const slideId = (key: IssueKey) => `n-${urlKey(key)}`
  * without JavaScript; js/browse.js adds the buttons, the arrow keys, a tap on the next cover and
  * mouse dragging.
  */
-export function BrowsePage({ t, notice, series, entries, covers }: Props) {
+export function BrowsePage({ t, notice, series, entries, covers, start }: Props) {
   const base = `/serie/${series.id}`
   const firstMissing = entries.find((entry) => entry.state === 'missing')
   return (
@@ -40,38 +42,37 @@ export function BrowsePage({ t, notice, series, entries, covers }: Props) {
         <p class="handnote">{t('Set the last issue released, or mark the issues you have.')}</p>
       ) : (
         <>
-          <ol class="browse-track" id="browse-track" tabindex={0} aria-label={t('Issues of {series}', { series: series.name })}>
+          <ol class="browse-track" id="browse-track" data-start={start} tabindex={0} aria-label={t('Issues of {series}', { series: series.name })}>
             {entries.map((entry) => (
               <Slide t={t} base={base} entry={entry} cover={covers(entry)} />
             ))}
           </ol>
-          <div class="browse-nav" id="browse-nav" hidden>
-            <button type="button" class="btn" id="browse-prev">
+          {/* One row under the cover, so a phone shows it without scrolling. The arrows need JavaScript. */}
+          <div class="browse-controls">
+            <button type="button" class="btn btn-arrow" id="browse-prev" aria-label={t('Previous')} title={t('Previous')} hidden>
               <i class="ti ti-chevron-left" aria-hidden="true"></i>
-              {t('Previous')}
             </button>
-            <button type="button" class="btn" id="browse-next">
-              {t('Next')}
-              <i class="ti ti-chevron-right" aria-hidden="true"></i>
-            </button>
-          </div>
-          <div class="browse-tools">
             <form class="browse-jump" id="browse-jump" method="get" action={`${base}/sfoglia`}>
               <label class="visually-hidden" for="browse-n">
                 {t('Issue number')}
               </label>
               <input class="input" id="browse-n" name="n" maxlength={16} autocomplete="off" placeholder={t('No.')} required />
               <button type="submit" class="btn">
-                {t('Go to number')}
+                {t('Go')}
               </button>
             </form>
-            {firstMissing && (
-              <a class="btn" href={`#${slideId(firstMissing)}`} data-browse-to={slideId(firstMissing)}>
+            <button type="button" class="btn btn-arrow" id="browse-next" aria-label={t('Next')} title={t('Next')} hidden>
+              <i class="ti ti-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+          {firstMissing && (
+            <div class="browse-tools">
+              <a class="btn" href={`${base}/sfoglia?a=${urlKey(firstMissing)}`} data-browse-to={slideId(firstMissing)}>
                 <i class="ti ti-player-skip-forward" aria-hidden="true"></i>
                 {t('First missing')}
               </a>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
     </AppLayout>
