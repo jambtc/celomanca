@@ -24,6 +24,7 @@ export function dayInItaly(date = new Date()): string {
 export function stepMonths(frequency: Frequency): number | null {
   if (frequency === 'monthly') return 1
   if (frequency === 'bimonthly') return 2
+  if (frequency === 'annual') return 12
   return null
 }
 

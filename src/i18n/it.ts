@@ -191,6 +191,7 @@ export const it: Readonly<Record<string, string>> = {
   // Labels
   Monthly: 'Mensile',
   'Every two months': 'Bimestrale',
+  Yearly: 'Annuale',
   Irregular: 'Irregolare',
   'Got it': "Ce l'ho",
   Missing: 'Manca',
