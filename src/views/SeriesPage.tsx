@@ -78,19 +78,27 @@ export function SeriesPage({ t, notice, series, previous, entries, summary, phot
       <section class="section" aria-labelledby="all-title">
         <div class="section-head">
           <h2 id="all-title">{t('All issues')}</h2>
-          {entries.length > 0 && anyPhoto && (
-            <button
-              type="button"
-              class="btn covers-toggle"
-              id="covers-toggle"
-              aria-controls="all-numbers"
-              aria-pressed="false"
-              aria-label={t('Show the covers')}
-              title={t('Show the covers')}
-              hidden
-            >
-              <i class="ti ti-photo" aria-hidden="true"></i>
-            </button>
+          {entries.length > 0 && (
+            <div class="section-tools">
+              <a class="btn" href={`${base}/sfoglia`}>
+                <i class="ti ti-cards" aria-hidden="true"></i>
+                {t('Browse')}
+              </a>
+              {anyPhoto && (
+                <button
+                  type="button"
+                  class="btn covers-toggle"
+                  id="covers-toggle"
+                  aria-controls="all-numbers"
+                  aria-pressed="false"
+                  aria-label={t('Show the covers')}
+                  title={t('Show the covers')}
+                  hidden
+                >
+                  <i class="ti ti-photo" aria-hidden="true"></i>
+                </button>
+              )}
+            </div>
           )}
         </div>
         {entries.length === 0 ? (

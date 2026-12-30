@@ -25,6 +25,7 @@ const NOTICES: Record<string, Notice['kind']> = {
   version_added: 'success',
   version_deleted: 'success',
   issue_deleted: 'success',
+  unskipped: 'success',
   photo_saved: 'success',
   photo_deleted: 'success',
   welcome: 'success',
@@ -43,6 +44,7 @@ const NOTICES: Record<string, Notice['kind']> = {
   in_use: 'danger',
   wrong_password: 'danger',
   slow_down: 'danger',
+  not_in_series: 'danger',
 }
 
 function count(value: string | undefined): number {
@@ -58,6 +60,7 @@ export function noticeText(t: T, code: string, changed = 0, unchanged = 0): stri
     version_added: t('Written down: you have it.'),
     version_deleted: t('Version deleted.'),
     issue_deleted: t('Issue removed.'),
+    unskipped: t('Back among the missing issues.'),
     photo_saved: t('Photo saved.'),
     photo_deleted: t('Photo deleted.'),
     welcome: t('Email confirmed. Welcome to your notebook.'),
@@ -76,6 +79,7 @@ export function noticeText(t: T, code: string, changed = 0, unchanged = 0): stri
     in_use: t('This issue has versions: delete them first.'),
     wrong_password: t('The password is not right.'),
     slow_down: t('Too many attempts. Wait a minute and try again.'),
+    not_in_series: t('That number is not in this series.'),
   }
   return messages[code]!
 }
