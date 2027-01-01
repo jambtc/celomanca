@@ -292,7 +292,7 @@ export const it: Readonly<Record<string, string>> = {
   'Issues of {series}': 'Numeri di {series}',
   Previous: 'Precedente',
   Next: 'Successivo',
-  'Go to number': 'Vai al numero',
+  Go: 'Vai',
   'No.': 'n.',
   'First missing': 'Primo mancante',
   'No photo': 'Nessuna foto',
